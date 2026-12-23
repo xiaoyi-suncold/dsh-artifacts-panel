@@ -40,7 +40,9 @@ export const INDEX_ROUTE_PREFIX = '/artifacts-panel'
 export const INDEX_ROUTE_INDEX = INDEX_ROUTE_PREFIX + '/index.json'
 export const INDEX_ROUTE_SESSIONS = INDEX_ROUTE_PREFIX + '/sessions/'
 export const INDEX_ROUTE_REBUILD = INDEX_ROUTE_PREFIX + '/rebuild'
-const MAX_ROUTE_BYTES = 2 * 1024 * 1024
+// The session shards are no longer byte-trimmed, so the disk-read fallback
+// must not impose a smaller transport cap and turn a valid shard into 413.
+const MAX_ROUTE_BYTES = Infinity
 
 /**
  * Resolve the profile-scoped index directory. `DSH_HOME` is the Host's own
@@ -66,16 +68,20 @@ export const Config = z.object({
 //#region constants
 const INDEX_FORMAT_VERSION = 1
 const SESSION_FORMAT_VERSION = 1
-const MAX_SESSIONS = 300
-const MAX_ROWS_PER_SESSION = 300
-const MAX_ROWS_IN_STATE = 1000
-const MAX_INDEX_BYTES = 512 * 1024
-const MAX_SESSION_BYTES = 256 * 1024
+// Unlimited by default: the upstream 300-session / 512KB limits silently
+// evicted the oldest sessions, and the row limits silently dropped older
+// artifacts. Numeric values passed through the factory's test seams still
+// opt in to trimming; production indexing keeps the complete reference set.
+const MAX_SESSIONS = Infinity
+const MAX_ROWS_PER_SESSION = Infinity
+const MAX_ROWS_IN_STATE = Infinity
+const MAX_INDEX_BYTES = Infinity
+const MAX_SESSION_BYTES = Infinity
 const MAX_PATH_LENGTH = 4096
 const WRITE_DELAY_MS = 2000
 const BACKFILL_CONCURRENCY = 2
 const BACKFILL_YIELD_EVERY = 20
-const BACKFILL_MAX_BYTES = 32 * 1024 * 1024
+const BACKFILL_MAX_BYTES = Infinity
 const BACKFILL_DELAY_MS = 2500
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/
 const SHA_PATTERN = /^[a-f0-9]{64}$/i
@@ -548,7 +554,9 @@ function yieldToEventLoop() {
  *
  * @param {object} ctx Cordis host context (uses `get`, `logger`).
  * @param {object} [options] Test seams: indexDir, logger, now, writeDelay,
- *   autoBackfill, maxSessions, maxRowsPerSession, backfillDelayMs.
+ *   autoBackfill, maxSessions, maxRowsPerSession, maxIndexBytes,
+ *   maxSessionBytes, backfillDelayMs. Production indexing is unbounded;
+ *   finite limits are an explicit opt-in for tests only.
  */
 export function createArtifactIndexer(ctx, options = {}) {
   const indexDir = options.indexDir || DEFAULT_INDEX_DIR
@@ -573,6 +581,7 @@ export function createArtifactIndexer(ctx, options = {}) {
   const pendingEvents = []
   let timer = null
   let backfillTimer = null
+  let flushTail = Promise.resolve()
   let writable = false
   let started = false
   let ready = false
@@ -748,7 +757,17 @@ export function createArtifactIndexer(ctx, options = {}) {
     }
   }
 
-  async function flushNow() {
+  function flushNow(force = false) {
+    // Timers, live events and backfill can all request a flush while an earlier
+    // one is awaiting disk I/O. Queue them so an older snapshot (for example
+    // backfill.running=true) can never overwrite the final state.
+    const run = () => flushNowSerialized(force)
+    const current = flushTail.then(run, run)
+    flushTail = current.then(() => undefined, () => undefined)
+    return current
+  }
+
+  async function flushNowSerialized(force = false) {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
@@ -756,7 +775,7 @@ export function createArtifactIndexer(ctx, options = {}) {
     if (!writable) return
     const ids = Array.from(dirty)
     dirty.clear()
-    if (ids.length === 0 && !backfillRunning()) return
+    if (ids.length === 0 && !backfillRunning() && !force) return
     try {
       await fs.mkdir(sessionsDir, { recursive: true })
       for (const sid of ids) {
@@ -1036,7 +1055,7 @@ export function createArtifactIndexer(ctx, options = {}) {
       evictOldSessions(maxSessions)
       refreshTotals()
       doc.backfill = { running: false, done: completed, total: snapshots.length, finishedAt: now() }
-      await flushNow()
+      await flushNow(true)
       log('info', 'artifact index backfill finished: ' + completed + '/' + snapshots.length + ' sessions')
     })().finally(function () {
       backfillPromise = null
@@ -1242,33 +1261,16 @@ function sendRouteJson(res, status, text, version, headOnly) {
 }
 
 /**
- * Build the raw handler used for the read-only index route. Authentication is
- * delegated to the Connection service's browser fence (the same check DSH's own
- * `/api` route uses); every filesystem path comes from the indexer, never from
- * the request, and session ids are validated before they reach `path.join`.
+ * Build the handler used for the index route. DSH's WebServer admits the route
+ * with its native `auth: 'required'` policy (the Connection service hooks the
+ * `webserver/authorize` event for Host/Origin and credential checks), so this
+ * handler must not call the removed `connection.requestRejection` method.
+ * Every filesystem path comes from the indexer, never from the request, and
+ * session ids are validated before they reach `path.join`.
  */
 export function createIndexRouteHandler(ctx, indexer) {
   const log = routeLog(ctx)
   return async function indexRouteHandler(req, res) {
-    const connection = serviceOf(ctx, 'connection')
-    if (!connection || typeof connection.requestRejection !== 'function') {
-      sendRouteJson(res, 503, '{"error":"ARTIFACTS_INDEX_UNAVAILABLE"}', '', false)
-      return
-    }
-    let rejection
-    try {
-      rejection = connection.requestRejection(req)
-    } catch (error) {
-      log.warn('index route admission failed', error)
-      sendRouteJson(res, 503, '{"error":"ARTIFACTS_INDEX_UNAVAILABLE"}', '', false)
-      return
-    }
-    if (rejection !== undefined) {
-      res.writeHead(rejection)
-      res.end(rejection === 401 ? 'unauthorized' : 'forbidden')
-      return
-    }
-
     const url = new URL(req.url || '/', 'http://artifacts-panel.invalid')
     const pathname = url.pathname
     const headOnly = req.method === 'HEAD'
@@ -1337,19 +1339,23 @@ export function createIndexRouteHandler(ctx, indexer) {
 }
 
 /**
- * Register the same-origin GET routes used by the client. Requires the browser
- * HTTP carrier plus its Connection admission fence; without either one the
- * client falls back to the manual `indexDir` override and shows the normal
- * degraded state instead of exposing an unauthenticated file route.
+ * Register the index routes used by the client. DSH 0.3.0-rc.4's WebServer
+ * performs admission through the route's native `auth: 'required'` policy
+ * (implemented by Connection via `webserver/authorize`); there is no
+ * `connection.requestRejection` method to probe. Without the WebServer or
+ * Connection service the client falls back to the manual `indexDir` override
+ * and shows the normal degraded state instead of exposing an unauthenticated
+ * file route.
  */
 export function registerIndexRoutes(ctx, indexer) {
   const webServer = serviceOf(ctx, 'webServer')
   const connection = serviceOf(ctx, 'connection')
   if (!webServer || typeof webServer.register !== 'function') return false
-  if (!connection || typeof connection.requestRejection !== 'function') return false
+  if (!connection) return false
   const route = {
     kind: 'prefix',
     path: INDEX_ROUTE_PREFIX,
+    auth: 'required',
     handler: createIndexRouteHandler(ctx, indexer),
   }
   try {

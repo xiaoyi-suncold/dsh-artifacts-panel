@@ -2,13 +2,13 @@
 
 ![产物面板](icon.svg)
 
-> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.1）**
+> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.2）**
 >
 > 本仓库由 `xiaoyi-suncold` 维护，fork 自 [mingweima/dsh-artifacts-panel](https://github.com/mingweima/dsh-artifacts-panel) 的 `v0.2.1`（commit `098607c9a2e92e67991e2f0f08e0317ac0022e4f`）。上游作者 Mingwei Ma，原项目采用 MIT 许可证；原始 `LICENSE` 与版权声明保留不变，修改说明见 [NOTICE](NOTICE) 和 [CHANGELOG.md](CHANGELOG.md)。
 >
-> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。初始导入版本为本地 rc4 兼容构建，仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG；插件源码与依赖保持上游原样。下方“要求/兼容性”段落中尚未随 fork 更新的内容描述上游 0.2.1 的原始范围。
+> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限，变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
-A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. Requires DSH `>=0.2.2-rc.2 <0.3.0`; MIT licensed.
+A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. This independent fork targets DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`; MIT licensed.
 
 在会话里集中查看和整理所有产物（最终回复、Markdown 文档、图片和其他文件）：顶部「产物」页签、右侧栏「产物」标签页和右下角迷你悬浮条共用同一套数据，本该被下一条回复冲掉的东西都能回看。
 
@@ -27,17 +27,17 @@ A DeepSeek Harness plugin that gathers everything a session produces — final r
 
 ## 安装
 
-要求 DSH `>=0.2.2-rc.2 <0.3.0`（见 `package.json` 的 `engines.dsh`）。
+要求 DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`（见 `package.json` 的 `engines.dsh`）；本 fork 的 rc4 路线以 `0.3.0-rc.4` 为目标。
 
 ### 方式一：直接从 GitHub 安装（推荐）
 
 DSH 的安装框与命令行都接受 Git 规格，仓库根就是包根，clone 下来即用，无需构建：
 
-- **图形界面**：Plugins → Add plugin → 填 `github:mingweima/dsh-artifacts-panel`
+- **图形界面**：Plugins → Add plugin → 填 `github:xiaoyi-suncold/dsh-artifacts-panel`
 - **命令行**（Desktop 需先在应用菜单里装好 `dsh` 命令）：
 
 ```bash
-dsh plugin --profile desktop add github:mingweima/dsh-artifacts-panel   # dsh web 用户把 desktop 换成 web
+dsh plugin --profile desktop add github:xiaoyi-suncold/dsh-artifacts-panel   # dsh web 用户把 desktop 换成 web
 ```
 
 要锁定某个提交，在规格末尾加 `#<40 位 commit sha>`。
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add github:mingweima/dsh-artifacts-panel   # dsh we
 ### 方式二：本地目录（开发自用，改文件即生效）
 
 ```bash
-git clone https://github.com/mingweima/dsh-artifacts-panel.git
+git clone https://github.com/xiaoyi-suncold/dsh-artifacts-panel.git
 dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 ```
 
@@ -110,17 +110,18 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 
 - **只收三类来源**：`present` 的交付、成功的 `write` / `edit` / `str_replace_editor` 的 `meta.path`、`workspace/changes` 公告。**通过 bash、脚本等直接落盘的文件不会自动收录**，该轮会显示「无产物」徽标——这是收录范围的限制，不是面板坏了。
 - **历史有事件窗口**：本会话视图每 3 秒轮询一次新事件，工具栏「刷新」可手动拉取；首次加载受 DSH `remote.session.events` 约 400 条事件的窗口限制，「加载更早」只展开已折叠的轮次。
-- **索引有容量上限**：最多 300 个会话、每会话 300 行、`index.json` ≤ 512 KB；单个超过 32 MB 的会话日志在回填时跳过。
+- **索引默认不设容量上限**：本 fork 不再默认限制会话数、每会话条目数、索引体积或回填日志大小，也不会在达到上限后静默淘汰历史会话或裁剪条目。索引仍为 v1 格式（全局摘要 + 每会话分片）；旧索引里已被上游版本删除的会话不会凭空恢复，但会在下次回填时从 DSH 持久化的会话日志重新收录。单条路径长度仍限制 4096 字符；格式非 `current` 或宿主列不出的会话不参与回填。
 - **`sha` 通常为空**：只有事件自身带 `sha` 时才记录，默认回填不读文件内容（预留字段）。
 - **回填断点续跑有崩溃窗口**：若上次恰好停在 `tool/call` 与 `tool/result` 之间，该条结果可能漏记，下次全量重建或新轮次可修正。
 - **卸载不清理投影缓存**：DSH 自身可能在 `$DSH_HOME` 下写入本插件的投影检查点，内容同样是「只存引用」；插件不清理它，DSH 重建缓存后自然失效。
-- **「全部会话」依赖宿主路由**：索引经同源只读路由 `/artifacts-panel/...` 提供给浏览器；宿主没有该路由时可在设置页手填索引目录降级，否则显示「索引服务不可用」。
+- **「全部会话」依赖宿主路由**：索引经同源路由 `/artifacts-panel/...` 提供给浏览器，由 DSH WebServer 的 `auth: 'required'` 做来源与凭据校验；宿主没有该路由时可在设置页手填索引目录降级，否则显示「索引服务不可用」。重建索引使用受同一认证保护的 `POST /artifacts-panel/rebuild`。
 
 ## 兼容性
 
-- `engines.dsh`：`>=0.2.2-rc.2 <0.3.0`（实测 `0.2.2-rc.2`）。DSH 会在安装前校验，不满足会被直接拒绝；确实要装可走版本豁免，风险自担。
-- **预发布版本的 semver 坑**：下界是预发布版 `0.2.2-rc.2`，按 semver 它小于正式版 `0.2.2`；范围里的预发布版只在同一 `major.minor.patch` 上才被纳入——实测 `0.2.2-rc.2`、`0.2.2`、`0.2.3`、`0.2.9` 能过，`0.2.2-rc.1`、`0.2.3-rc.1` 与 `0.3.x` 会被拒绝。DSH 升到 0.3 之前需要本插件先适配。
-- 运行时依赖 `@deepseek-ai/schemastery`（`^3.19.0`），由安装流程解析；本仓带预构建的浏览器产物，不需要构建步骤。
+- `engines.dsh`：`>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`。保留上游 0.2.x 范围，同时允许 DSH `0.3.0-rc.4` 安装；这是 fork 增加的兼容声明，不代表上游对 rc4 的测试或背书。
+- 与 rc4 的兼容改动集中在 Host 的 `index.js`：原生 WebServer 路由认证、索引默认无上限。浏览器侧 `client.js` 仅同步设置页文案，不改变既有交互。跨版本范围后续仍需随 DSH API 变化回归验证。
+- 运行时依赖 `@deepseek-ai/schemastery`（`^3.19.0`），由安装流程解析；本仓带预构建的浏览器产物，不需要构建步骤。本 fork 未修改依赖声明，也未提交 `node_modules/`。
+- 本地回归：在插件目录执行 `node --test test/index.test.mjs`（无需新增依赖）。
 
 ## 卸载
 
@@ -135,6 +136,6 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 
 ## License 与致谢
 
-MIT License，见 [LICENSE](LICENSE)。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+MIT License，见 [LICENSE](LICENSE)；fork 来源、基线与修改声明见 [NOTICE](NOTICE)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
-基于 DeepSeek Harness 公开的 Cordis 插件 API 构建；运行时依赖 `@deepseek-ai/schemastery`。问题与建议请提 [GitHub Issues](https://github.com/mingweima/dsh-artifacts-panel/issues)。
+基于 DeepSeek Harness 公开的 Cordis 插件 API 构建；运行时依赖 `@deepseek-ai/schemastery`。上游项目由 Mingwei Ma 维护，地址为 [mingweima/dsh-artifacts-panel](https://github.com/mingweima/dsh-artifacts-panel)。本 fork 的问题与建议请提 [fork GitHub Issues](https://github.com/xiaoyi-suncold/dsh-artifacts-panel/issues)。
