@@ -1,0 +1,22 @@
+# NOTICE — independent fork
+
+`dsh-artifacts-panel` in this repository is an independent fork of the
+upstream project:
+
+- Upstream: https://github.com/mingweima/dsh-artifacts-panel
+- Upstream author: Mingwei Ma (@mingweima)
+- Baseline: tag `v0.2.1`, commit `098607c9a2e92e67991e2f0f08e0317ac0022e4f`
+- Upstream license: MIT (the original `LICENSE` text is retained unchanged)
+
+This fork is maintained by Yi Xiao (@xiaoyi-suncold) for local DSH 0.3.x
+compatibility and subsequent fixes. It is not an official release of the
+upstream project, and the upstream author does not endorse or support the
+changes made here.
+
+Changes relative to the baseline are recorded in `CHANGELOG.md` and in this
+repository's Git history. The initial fork import only adjusts package
+metadata and adds this notice and compatibility documentation. Later commits
+adapt the plugin to DSH `0.3.0-rc.4` and add regression tests.
+
+The fork's modifications are provided under the same MIT License. The
+original upstream copyright and license notice remain in `LICENSE`.

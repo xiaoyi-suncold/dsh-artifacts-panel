@@ -1,0 +1,74 @@
+{
+  "name": "dsh-artifacts-panel",
+  "version": "0.2.1-local.1",
+  "description": "Session artifact panel: aggregates final replies, documents, images and other produced files into one organized page and a right-sidebar tab.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "plugin",
+    "bundle",
+    "artifacts",
+    "deliverables",
+    "session",
+    "sidebar",
+    "workbench"
+  ],
+  "license": "MIT",
+  "author": "Mingwei Ma",
+  "contributors": [
+    "Yi Xiao (@xiaoyi-suncold)"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaoyi-suncold/dsh-artifacts-panel.git"
+  },
+  "homepage": "https://github.com/xiaoyi-suncold/dsh-artifacts-panel#readme",
+  "bugs": {
+    "url": "https://github.com/xiaoyi-suncold/dsh-artifacts-panel/issues"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}
