@@ -1,7 +1,7 @@
 {
   "name": "dsh-artifacts-panel",
-  "version": "0.2.1-local.3",
-  "description": "Session artifact panel (independent DSH 0.3 rc-compatible fork): aggregates final replies, documents, images and other produced files into one organized page and a right-sidebar tab.",
+  "version": "0.2.1-local.6",
+  "description": "Session artifact panel (independent DSH 0.3 rc-compatible fork): a quiet, files-only artifact list in the right sidebar, with scoped search and filters in a secondary options sheet.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -32,7 +32,7 @@
   },
   "type": "module",
   "scripts": {
-    "test": "node --test test/index.test.mjs"
+    "test": "node --test test/index.test.mjs test/client.test.mjs"
   },
   "exports": {
     ".": "./index.js",

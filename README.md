@@ -2,11 +2,11 @@
 
 ![产物面板](icon.svg)
 
-> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.3）**
+> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.6）**
 >
 > 本仓库由 `xiaoyi-suncold` 维护，fork 自 [mingweima/dsh-artifacts-panel](https://github.com/mingweima/dsh-artifacts-panel) 的 `v0.2.1`（commit `098607c9a2e92e67991e2f0f08e0317ac0022e4f`）。上游作者 Mingwei Ma，原项目采用 MIT 许可证；原始 `LICENSE` 与版权声明保留不变，修改说明见 [NOTICE](NOTICE) 和 [CHANGELOG.md](CHANGELOG.md)。
 >
-> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限；`0.2.1-local.3` 增加持久索引目录回退与显式 `indexDir` 配置。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限；`0.2.1-local.3` 增加持久索引目录回退与显式 `indexDir` 配置；`0.2.1-local.4` 将界面收成紧凑的时间线并默认只列交付文件；`0.2.1-local.5` 将右侧栏收口为真正的「只显示产物」：只有标题、刷新、更多和一列去重后的产物文件；`0.2.1-local.6` 适配 rc4 的 `remote.desktopFiles`，恢复右键「在文件夹中显示」「用默认应用打开」并补显式失败提示。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. This independent fork targets DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`; MIT licensed.
 
@@ -14,16 +14,16 @@ A DeepSeek Harness plugin that gathers everything a session produces — final r
 
 ## 特性
 
-- **产物面板**：会话顶部页签打开完整面板，右侧栏提供「产物」标签页，右下角「产物 N」悬浮条一键唤起；三者共用数据、卡片与筛选。
-- **按轮次 / 任务 / 运行分组**：分组维度可切「自动 / 轮次 / 任务 / 运行」；「自动」优先任务，其次运行，最后轮次；子代理产物可展开，无法归属的进「未归属」组。
-- **跨会话索引**：顶部可切「本会话 | 全部会话」，按会话树浏览历史产物，可下钻子会话；索引只存引用，不存正文。
-- **主题与字号**：字号 0.8–2.5 倍（默认 1.5 倍，宿主 16px 时约 24px）、三档密度、跟随 DSH / 深色 / 浅色主题、6 种强调色。
-- **筛选与搜索**：全部 / 文档 / 图片 / 文件、关键词搜索、只看有产物、排序、图片画廊与全屏灯箱。
-- **导出与下载**：导出 Markdown 清单、导出会话 ZIP、复制全文 Markdown；卡片支持下载、另存为、在 Finder 中显示、复制路径，以及跳到官方改动评审页。
+- **只显示产物本身**：右侧栏只保留左上角「产物」标题、右上角刷新与「⋯」；下面是无外框、无分隔线的单列文件清单，每行只有类型图标和文件名。同一路径跨轮次/分组重复出现时只保留最新一条；纯文字轮次、最终回复、统计行、任务/运行标题、路径、描述、类型标签、来源标签和新手引导全部不再渲染。
+- **主界面无工具栏**：搜索、本会话/全部会话、轮次/任务/运行、交付物/全部/文档/图片/文件、只显示有产物轮次、排序、清除筛选全部收进「⋯」弹层；需要时展开，日常默认就是干净的产物列表。
+- **保留原操作能力**：点击一行仍打开原产物；悬停/聚焦显示收藏与更多按钮，右键菜单提供「在文件夹中显示」「用默认应用打开」、复制路径、下载、另存为等动作，导出 Markdown 清单、导出会话 ZIP、打开设置、切换右侧栏/全屏/分屏均可从行内或「⋯」到达。
+- **跨会话索引仍在**：在「⋯」里可切「全部会话」，按工作区/会话浏览历史产物；索引只存引用，不存正文。
+- **主题、密度与字号**：字号倍率、三档密度、跟随 DSH / 深色 / 浅色主题、6 种强调色继续生效。侧栏默认 1.5 档映射约 0.84× 宿主根字号，列表文字更接近系统原生侧栏；调大倍率仍可放大。
+- **默认交付物范围**：默认仍只列 `present` 显式交付或带正式交付扩展名的文件；可在「⋯」的内容类型里切「全部」查看源码草稿。列表始终只渲染文件，不渲染最终回复正文。
 
 ## 截图
 
-界面截图随后补进本仓（拍摄要求已写在 [docs/README.md](docs/README.md)）。先用一句话说清它长什么样：左侧会话产物流、中间卡片（类型图标 + 名称 + 路径 + 大小 + 时间）、右侧可停靠的「产物」标签页；顶部一行是视图切换、分组维度与筛选，齿轮打开设置抽屉。
+界面已按 `0.2.1-local.5` 收口为「只显示产物」：不是时间线，也不是卡片流，而是类似系统原生文件清单的安静列表；`local.6` 保持该界面并恢复 rc4 下的原生右键文件动作。截图、迭代记录与改动说明见 [docs/ui/README.md](docs/ui/README.md)。
 
 ## 安装
 
@@ -55,23 +55,23 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 
 ## 用法
 
-1. **打开面板**：会话顶部「产物」页签，或右侧栏「产物」标签页，或右下角「产物 N」悬浮条。右侧栏可在设置里设为打开会话时自动展开（`autoOpenSidebar`）。
-2. **切视图**：顶部「本会话 | 全部会话」；分组维度在「自动 / 轮次 / 任务 / 运行」之间切换。
-3. **分组 / 搜索 / 筛选**：工具栏按「身份 / 筛选 / 动作」分区；「筛选▾」里有只看有产物、显示全部轮次、隐藏项、图片视图、排序与清除筛选。卡片上的 ☆ 收藏、⋯ 菜单包含打开、下载、另存为、复制路径、在 Finder 中显示、看改动等动作。
+1. **打开面板**：进入会话时右侧栏会自动展开并切到「产物」页签（`autoOpenSidebar` 默认开；同一页面生命周期内每个会话触发一次，不会覆盖你之后手动选的页签）。也可从会话顶部「产物」页签、右侧栏「产物」标签页或右下角「产物 N」悬浮条打开。
+2. **切视图**：顶部「本会话 | 全部会话」；默认按「轮次」，可切「任务」或「运行」。运行/任务分组里主会话产物优先置顶，子代理产物归在可展开的子组。
+3. **分组 / 搜索 / 筛选**：顶栏紧凑排列视图、维度、搜索框、筛选入口、刷新与「更多」；「筛选」弹层里有交付物/全部/文档/图片/文件、只看有产物、显示全部轮次、显示最终回复、排序与清除筛选。默认是「交付物」，聊天文字不显示；切「全部」后正文也默认隐藏，手动开启「显示最终回复」才会出现。卡片上的 ☆ 收藏、⋯ 菜单包含打开、下载、另存为、复制路径、在 Finder 中显示、看改动等动作。
 4. **导出**：⋯ 菜单 →「导出清单（Markdown）」「导出本会话产物包（ZIP）」「复制全文 Markdown」；运行时缺少对应能力时会按特性降级并在菜单里注明。
-5. **设置**：工具栏齿轮或 ⋯ 菜单打开内嵌设置抽屉，按「字号与密度 / 配色主题 / 收录内容 / 过滤噪音 / 分组与子代理 / 视图与悬浮条」六组排列；改动立即生效，保存在本机浏览器存储（`dsh-artifacts-panel.settings.v1`）。
+5. **设置**：顶栏「更多面板操作」（⋯）→「打开设置面板」打开内嵌设置抽屉，按「字号与密度 / 配色主题 / 收录内容 / 过滤噪音 / 分组与子代理 / 视图与悬浮条」六组排列；改动立即生效，保存在本机浏览器存储（`dsh-artifacts-panel.settings.v1`）。
 
 ## 设置项
 
-以下键与默认值取自 `client.js` 的 `DEFAULT_SETTINGS`（`settingsVersion` 为内部字段，不列出）：
+以下键与默认值取自 `client.js` 的 `DEFAULT_SETTINGS`（`settingsVersion: 3` 为内部字段，不列出）。从旧版 `local.3` 或更早设置迁移时，首次会采用新的交付物视图默认值，同时保留用户已改过的字号、密度、主题、强调色、内容开关、关键词和分页大小；迁移后的显式选择会继续生效。
 
 | 键 | 默认值 | 作用 |
 | --- | --- | --- |
-| `fontScale` | `1.5` | 字号倍率，0.8–2.5，按宿主字号放大 |
+| `fontScale` | `1.5` | 字号倍率，0.8–2.5；紧凑侧栏映射 `max(0.82, 0.56×倍率)`，默认约 0.84×宿主字号；完整面板 `max(0.9, 0.72×倍率)`，默认约 1.08× |
 | `density` | `"standard"` | 行距 / 密度：`compact` / `standard` / `relaxed` |
 | `themeMode` | `"inherit"` | 主题：`inherit`（跟随 DSH）/ `dark` / `light` |
 | `accentColor` | `"default"` | 强调色：`default` / `blue` / `amber` / `green` / `purple` / `rose` |
-| `showReplies` | `true` | 收录每轮最终回复 |
+| `showReplies` | `false` | 收录每轮最终回复；仅在「全部」或非交付物视图生效，交付物视图始终不显示聊天文字 |
 | `showDocs` | `true` | 收录文档（md / txt / json 等） |
 | `showImages` | `true` | 收录图片 |
 | `showFiles` | `true` | 收录其他文件 |
@@ -80,14 +80,14 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 | `shortReplyThreshold` | `30` | 短回复阈值，0–200 字 |
 | `ignoreKeywords` | `"总线无新消息,已处理到"` | 命中关键词的轮次默认隐藏，逗号分隔 |
 | `pageSize` | `20` | 每页轮次：`10` / `20` / `50` / `all` |
-| `defaultDimension` | `"auto"` | 默认分组维度：`auto` / `turns` / `tasks` / `runs` |
+| `defaultDimension` | `"turns"` | 默认分组维度：`turns` / `tasks` / `runs`；兼容值 `auto` 在本 fork 中等同 `turns` |
 | `showSubagents` | `true` | 展开任务 / 运行组时拉取子会话产物 |
 | `showUnassigned` | `true` | 显示无法归属的「未归属」组 |
 | `crossSessionIndex` | `true` | 启用「全部会话」视图（仅浏览器侧开关；Host 侧写入由插件配置同名项控制） |
 | `imageView` | `"list"` | 图片视图：`list` / `gallery`（仅图片筛选与轮次维度生效） |
 | `showFloatingBar` | `true` | 显示右下角迷你悬浮条 |
-| `autoOpenSidebar` | `false` | 打开会话时在右侧栏收起状态下自动展开产物标签页 |
-| `renderMarkdown` | `true` | 渲染最终回复的 Markdown；关闭则显示原始源码 |
+| `autoOpenSidebar` | `true` | 打开或切回会话时展开右侧栏并把「产物」页签切到前台；同一页面生命周期内每个会话触发一次 |
+| `renderMarkdown` | `true` | 渲染最终回复的 Markdown；关闭则显示原始源码（正文默认隐藏，手动开启显示后才生效） |
 
 另有宿主侧插件配置（`index.js` 的 `Config`，改后需重启 DSH）：
 
@@ -108,11 +108,12 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 - **只读 DSH 自己的会话**：Host 通过 `sessionPersistence` 读取会话事件，不读取、不索引其他 agent 的数据，也不直接打开 `$DSH_HOME` 下的文件。
 - **索引只存引用**：会话 id、文件路径、轮次、来源（`presented` / `produced`）、类型（`doc` / `image` / `file`），可选大小与 sha；不保存回复正文、描述或文件内容。索引目录按 `$DSH_HOME/artifacts-panel/index/` → 宿主配置的绝对 `indexDir` → `~/.dsh/artifacts-panel/index/` 解析，不再写入系统临时目录。
 - **自动跳过噪音路径**：临时目录、隐藏文件、`node_modules`、`.git`、`*.log` 与索引自身目录。
+- **交付物判定在浏览器侧完成**：索引和分片格式未改，仍只记录 `doc/image/file` 等引用。界面把来源为 `presented` 的文件，或扩展名属于 Office/PDF/演示文稿/表格/压缩包/可执行安装包/APK/IPA/CAE/三维打印等正式产出的文件标为交付物；未显式 `present` 的源码、脚本、日志、Markdown 笔记和截图草稿仍保留在「全部」中，但不会冒充交付物。
 
 ## 已知限制
 
 - **只收三类来源**：`present` 的交付、成功的 `write` / `edit` / `str_replace_editor` 的 `meta.path`、`workspace/changes` 公告。**通过 bash、脚本等直接落盘的文件不会自动收录**，该轮会显示「无产物」徽标——这是收录范围的限制，不是面板坏了。
-- **历史有事件窗口**：本会话视图每 3 秒轮询一次新事件，工具栏「刷新」可手动拉取；首次加载受 DSH `remote.session.events` 约 400 条事件的窗口限制，「加载更早」只展开已折叠的轮次。
+- **历史有事件窗口**：本会话视图每 3 秒轮询一次新事件，右上角刷新可手动拉取；首次加载受 DSH `remote.session.events` 约 400 条事件的窗口限制。较老的历史会话由 Host 的持久索引回填补齐。
 - **索引默认不设容量上限**：本 fork 不再默认限制会话数、每会话条目数、索引体积或回填日志大小，也不会在达到上限后静默淘汰历史会话或裁剪条目。索引仍为 v1 格式（全局摘要 + 每会话分片）；旧索引里已被上游版本删除的会话不会凭空恢复，但会在下次回填时从 DSH 持久化的会话日志重新收录。单条路径长度仍限制 4096 字符；格式非 `current` 或宿主列不出的会话不参与回填。
 - **`sha` 通常为空**：只有事件自身带 `sha` 时才记录，默认回填不读文件内容（预留字段）。
 - **回填断点续跑有崩溃窗口**：若上次恰好停在 `tool/call` 与 `tool/result` 之间，该条结果可能漏记，下次全量重建或新轮次可修正。
@@ -122,9 +123,9 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 ## 兼容性
 
 - `engines.dsh`：`>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`。保留上游 0.2.x 范围，同时允许 DSH `0.3.0-rc.4` 安装；这是 fork 增加的兼容声明，不代表上游对 rc4 的测试或背书。
-- 与 rc4 的兼容改动集中在 Host 的 `index.js`：原生 WebServer 路由认证、索引默认无上限。浏览器侧 `client.js` 仅同步设置页文案，不改变既有交互。跨版本范围后续仍需随 DSH API 变化回归验证。
+- 与 rc4 的兼容改动集中在 Host 的 `index.js`：原生 WebServer 路由认证、索引默认无上限、持久索引目录与归属保护。浏览器侧 `client.js` 在本 fork 中演进到 `local.5` 的仅产物扁平列表：`local.4` 的紧凑控件、交付物默认视图、自动打开与主会话分组优先保留，`local.5` 去掉主界面里的统计、回复、路径、标签和时间线/分组标题，并把筛选/排序/搜索收进「⋯」。`local.6` 修复 rc4 下缺失的 `remote.desktopFiles` 注入，恢复右键「在文件夹中显示」「用默认应用打开」，旧的 `remote.session` 路径接口只作为回退。Host 会话日志格式与索引 v1 格式均未改。跨版本范围后续仍需随 DSH API 变化回归验证。
 - 运行时依赖 `@deepseek-ai/schemastery`（`^3.19.0`），由安装流程解析；本仓带预构建的浏览器产物，不需要构建步骤。本 fork 未修改依赖声明，也未提交 `node_modules/`。
-- 本地回归：在插件目录执行 `node --test test/index.test.mjs`（无需新增依赖）。
+- 本地回归：在插件目录执行 `npm test`（即 `node --test test/index.test.mjs test/client.test.mjs`，无需新增依赖）。`index.test.mjs` 覆盖持久化、路由、容量与 Office/压缩包/可执行文件收录；`client.test.mjs` 覆盖紧凑默认设置、旧设置迁移、交付物判定、回复隐藏、主会话运行分组、`local.5` 的产物压平/去重/精简界面结构，以及 `local.6` 的 rc4 `desktopFiles` 优先与回退、失败传播、菜单显隐与命名空间注入。
 
 ## 卸载
 

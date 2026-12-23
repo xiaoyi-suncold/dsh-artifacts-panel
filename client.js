@@ -7,10 +7,10 @@ window.__ModuleLoader__.load({
     const STORAGE_PREFIX = 'dsh-artifacts-panel:v1:'
     const POLL_INTERVAL = 3000
     const GROUPS_PAGE = 30
-    // 内容列：两侧各留 24px，最宽 1040px，再居中。窗口 ≥1400px 时卡片仍占满
-    // 1040px 的整列，不再像旧的三列自适应网格那样只占左侧三分之一。
-    const CONTENT_MAX_WIDTH = 1040
-    const CONTENT_GUTTER = 48
+    // 内容列：两侧各留 20px，最宽 900px，再居中。安静的时间线把宽度留给
+    // 正文与产物行，不再靠多层卡片填充宽屏；这里与 UI 的 max-width 保持一致。
+    const CONTENT_MAX_WIDTH = 900
+    const CONTENT_GUTTER = 40
     // 收起态的最终回复固定按整行裁切，不用渐隐遮罩；展开按钮常驻卡片头部右侧。
     const REPLY_CLAMP_LINES = 6
     const SIDEBAR_TAB_ID = 'dsh-artifacts-panel/sidebar'
@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
       'subtitle': '这个会话的最终回复与产出文件，按轮次归档，途中或结束后都能回看。',
       'stats': '{turns} 轮 · {files} 个产物 · 更新于 {updated}',
       'filter.all': '全部',
+      'filter.deliverables': '交付物',
       'filter.docs': '文档',
       'filter.images': '图片',
       'filter.files': '文件',
@@ -88,6 +89,7 @@ window.__ModuleLoader__.load({
       'subtitle': 'Final replies and produced files from this session, archived by turn and available while it runs or after it ends.',
       'stats': '{turns} turns · {files} artifacts · updated {updated}',
       'filter.all': 'All',
+      'filter.deliverables': 'Outputs',
       'filter.docs': 'Docs',
       'filter.images': 'Images',
       'filter.files': 'Files',
@@ -172,7 +174,7 @@ window.__ModuleLoader__.load({
       'settings.theme.previewButton': '主按钮',
       'settings.theme.previewChip': '强调色',
       'settings.section.content': '收录内容',
-      'settings.content.help': '关闭后对应类型不再出现在产物面板；收藏与隐藏记录保留。',
+      'settings.content.help': '默认只显示文件产物，不显示文字回复。关闭某项后对应类型不再出现；收藏与隐藏记录保留。',
       'settings.content.replies': '每轮最终回复',
       'settings.content.docs': '文档（md / txt / json 等）',
       'settings.content.images': '图片',
@@ -189,18 +191,18 @@ window.__ModuleLoader__.load({
       'settings.noise.keywords.help': '逗号分隔；命中关键词的轮次默认隐藏。默认：总线无新消息,已处理到',
       'settings.section.grouping': '分组与子代理',
       'settings.defaultDimension.label': '默认分组维度',
-      'settings.defaultDimension.help': '「自动」优先任务，其次运行，最后轮次；也可固定某一维度。',
+      'settings.defaultDimension.help': '默认按「轮次」直接查看本会话产物；需要时可手动切到任务/运行查看子代理。',
       'settings.showSubagents': '显示子代理产物',
       'settings.showSubagents.help': '展开任务/运行组时拉取子会话产物；关闭后只看本会话。',
-      'settings.showUnassigned': '显示未归属产物',
-      'settings.showUnassigned.help': '无法按任务/运行归属的产物集中到「未归属」组。',
+      'settings.showUnassigned': '显示主会话产物',
+      'settings.showUnassigned.help': '按任务或运行查看时，把不属于任何子代理的本会话文件放在最前面的「主会话产物」组。',
       'dimension.auto': '自动',
       'dimension.turns': '轮次',
       'dimension.tasks': '任务',
       'dimension.runs': '运行',
       'dimension.label': '分组维度',
       'dimension.empty': '当前维度还没有可显示的产物',
-      'group.unassigned': '未归属',
+      'group.unassigned': '主会话产物',
       'group.owner': '负责人：{name}',
       'group.members': '{count} 个成员',
       'group.childCount': '含子代理 {count}',
@@ -210,7 +212,7 @@ window.__ModuleLoader__.load({
       'group.noChildren': '子代理暂无产物',
       'group.openChild': '打开子代理会话',
       'group.writeScopes': '{count} 个写入范围',
-      'group.unassignedHint': '无法精确匹配到任务或运行的产物',
+      'group.unassignedHint': '当前会话直接产生的文件，不属于任何子代理',
       'group.loadChildren': '加载子代理产物（{count}）',
       'group.childFailed': '子代理产物读取失败',
       'group.moreScopes': '还有 {count} 个范围',
@@ -319,7 +321,7 @@ window.__ModuleLoader__.load({
     })
     Object.assign(zh, {
       'action.more': '更多操作',
-      'action.reveal': '在 Finder 中显示',
+      'action.reveal': '在文件夹中显示',
       'action.openDefault': '用默认应用打开',
       'action.saveAs': '另存为…',
       'action.changes': '看改动',
@@ -327,6 +329,7 @@ window.__ModuleLoader__.load({
       'action.gallery': '画廊',
       'action.list': '列表',
       'file.failed': '文件操作失败：宿主能力不可用',
+      'file.actionFailed': '文件操作失败：文件可能已移动，或当前宿主无权访问该路径',
       'changes.loading': '读取改动信息…',
       'gallery.title': '图片画廊',
       'gallery.empty': '没有可显示的图片',
@@ -357,7 +360,7 @@ window.__ModuleLoader__.load({
       'settings.floatingBar': '显示产物悬浮条',
       'settings.floatingBar.help': '在页面右下角显示「产物 N」小条，点击打开右侧栏产物面板；关闭后本页不再显示。默认开。',
       'settings.autoOpenSidebar': '打开会话时自动展开产物标签页',
-      'settings.autoOpenSidebar.help': '默认关。开启后只在右侧栏处于收起状态时打开产物标签页；已展开的其他标签页不会被抢占，每个会话只自动触发一次。',
+      'settings.autoOpenSidebar.help': '默认开。打开会话时切到右侧栏的产物标签页，即使右栏正在显示其他页面；每个会话只自动触发一次，关闭后不再打扰。',
       'settings.renderMarkdown': '渲染最终回复的 Markdown',
       'settings.renderMarkdown.help': '默认开。开启后最终回复按标题、列表、代码块、引用与链接排版；关闭则显示原始 Markdown 源码。工具输出、diff 与复制/导出始终保留原始文本。',
       'sidebar.collapse': '收起右栏',
@@ -404,7 +407,7 @@ window.__ModuleLoader__.load({
       'settings.theme.previewButton': 'Primary',
       'settings.theme.previewChip': 'Accent',
       'settings.section.content': 'Included content',
-      'settings.content.help': 'Turning a type off hides it from the panel; stars and hidden records are kept.',
+      'settings.content.help': 'Files only by default; text replies are hidden. Turning a type off hides it from the panel; stars and hidden records are kept.',
       'settings.content.replies': 'Final reply of each turn',
       'settings.content.docs': 'Documents (md / txt / json …)',
       'settings.content.images': 'Images',
@@ -421,18 +424,18 @@ window.__ModuleLoader__.load({
       'settings.noise.keywords.help': 'Comma separated. Turns containing a keyword are hidden by default. Default: 总线无新消息,已处理到',
       'settings.section.grouping': 'Grouping and subagents',
       'settings.defaultDimension.label': 'Default grouping',
-      'settings.defaultDimension.help': 'Auto prefers tasks, then runs, then turns. You can pin one dimension.',
+      'settings.defaultDimension.help': 'Turns is the default and shows this session\'s files directly. Switch to Tasks or Runs when you need subagent output.',
       'settings.showSubagents': 'Show subagent artifacts',
       'settings.showSubagents.help': 'Load child-session artifacts when a task/run group is expanded; off shows this session only.',
-      'settings.showUnassigned': 'Show unassigned artifacts',
-      'settings.showUnassigned.help': 'Artifacts that cannot be attributed to a task or run go to an Unassigned group.',
+      'settings.showUnassigned': 'Show main-session output',
+      'settings.showUnassigned.help': 'In Tasks or Runs, files from this conversation that belong to no subagent appear first in a Main session group.',
       'dimension.auto': 'Auto',
       'dimension.turns': 'Turns',
       'dimension.tasks': 'Tasks',
       'dimension.runs': 'Runs',
       'dimension.label': 'Grouping',
       'dimension.empty': 'No artifacts in this dimension yet',
-      'group.unassigned': 'Unassigned',
+      'group.unassigned': 'Main session',
       'group.owner': 'Owner: {name}',
       'group.members': '{count} members',
       'group.childCount': '{count} subagents',
@@ -442,7 +445,7 @@ window.__ModuleLoader__.load({
       'group.noChildren': 'Subagents produced no artifacts',
       'group.openChild': 'Open subagent session',
       'group.writeScopes': '{count} write scopes',
-      'group.unassignedHint': 'Artifacts that cannot be matched to a task or run',
+      'group.unassignedHint': 'Files produced directly in this conversation, outside every subagent run',
       'group.loadChildren': 'Load subagent artifacts ({count})',
       'group.childFailed': 'Could not read subagent artifacts',
       'group.moreScopes': '{count} more scopes',
@@ -551,7 +554,7 @@ window.__ModuleLoader__.load({
     })
     Object.assign(en, {
       'action.more': 'More actions',
-      'action.reveal': 'Reveal in Finder',
+      'action.reveal': 'Show in folder',
       'action.openDefault': 'Open with default app',
       'action.saveAs': 'Save as…',
       'action.changes': 'View changes',
@@ -559,6 +562,7 @@ window.__ModuleLoader__.load({
       'action.gallery': 'Gallery',
       'action.list': 'List',
       'file.failed': 'File action failed: the host capability is unavailable',
+      'file.actionFailed': 'File action failed: the file may have moved or its path is not accessible to this host',
       'changes.loading': 'Reading changes…',
       'gallery.title': 'Image gallery',
       'gallery.empty': 'No images to show',
@@ -589,7 +593,7 @@ window.__ModuleLoader__.load({
       'settings.floatingBar': 'Show the artifacts floating bar',
       'settings.floatingBar.help': 'Shows a small “Artifacts N” pill at the bottom right that opens the artifacts sidebar tab; closing it hides it for this page. On by default.',
       'settings.autoOpenSidebar': 'Open the artifacts tab when a conversation opens',
-      'settings.autoOpenSidebar.help': 'Off by default. When on, the artifacts tab opens only while the right sidebar is collapsed: a tab you already opened is never replaced, and each conversation triggers at most once.',
+      'settings.autoOpenSidebar.help': 'On by default. Opening a conversation brings the artifacts tab to the front even when the right sidebar shows another page. It triggers at most once per conversation.',
       'settings.renderMarkdown': 'Render Markdown in final replies',
       'settings.renderMarkdown.help': 'On by default. Final replies lay out headings, lists, code blocks, quotes and links; turn it off to show the raw Markdown source. Tool output, diffs, copy and export always keep the raw text.',
       'sidebar.collapse': 'Collapse sidebar',
@@ -602,6 +606,7 @@ window.__ModuleLoader__.load({
     Object.assign(zh, {
       'filter.open': '筛选',
       'filter.heading': '筛选与视图',
+      'filter.type': '内容类型',
       'filter.subtitle': '筛选只改变显示，不会改动收藏或隐藏记录。',
       'filter.onlyArtifacts': '只看有产物',
       'filter.onlyArtifacts.help': '隐藏只有回复、没有文件的轮次',
@@ -659,7 +664,7 @@ window.__ModuleLoader__.load({
       'error.code': '错误码：{code}',
       'error.unknown': '未知错误',
       'onboarding.title': '第一次用产物面板？',
-      'onboarding.body': '这里会自动收集每轮的最终回复、文档、图片和其他产出文件。点卡片打开内容，点齿轮可以调整字号、主题和过滤规则。',
+      'onboarding.body': '这里会自动收集每轮的最终回复、文档、图片和其他产出文件。点卡片打开内容，点「筛选」选择内容类型与显示规则，在「更多」里打开设置调整字号和主题。',
       'onboarding.dismiss': '知道了',
       'onboarding.settings': '去设置',
       'all.session.expand': '展开子会话',
@@ -675,6 +680,7 @@ window.__ModuleLoader__.load({
     Object.assign(en, {
       'filter.open': 'Filter',
       'filter.heading': 'Filter and view',
+      'filter.type': 'Content type',
       'filter.subtitle': 'Filters only change what is shown; stars and hidden records are kept.',
       'filter.onlyArtifacts': 'Only turns with artifacts',
       'filter.onlyArtifacts.help': 'Hide turns that have a reply but no file',
@@ -732,7 +738,7 @@ window.__ModuleLoader__.load({
       'error.code': 'Error code: {code}',
       'error.unknown': 'Unknown error',
       'onboarding.title': 'First time with the artifacts panel?',
-      'onboarding.body': 'Final replies, documents, images and other produced files collect here automatically. Click a card to open it, or the gear to adjust size, theme and filters.',
+      'onboarding.body': 'Final replies, documents, images and other produced files collect here automatically. Click a card to open it, use Filter for content types and display rules, or open More for settings such as text size and theme.',
       'onboarding.dismiss': 'Got it',
       'onboarding.settings': 'Open settings',
       'all.session.expand': 'Expand sub-sessions',
@@ -858,6 +864,25 @@ window.__ModuleLoader__.load({
       if (IMAGE_EXT.has(ext)) return 'image'
       if (DOC_EXT.has(ext)) return 'doc'
       return 'file'
+    }
+
+    // 正式交付物：显式 present 的文件，或常见文档 / 表格 / 演示 / 归档 /
+    // 安装包 / 设计模型。源码、日志、临时脚本和普通截图不算，除非作者显式交付。
+    const DELIVERABLE_EXT = new Set([
+      'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
+      'rtf', 'wps', 'et', 'dps', 'csv', 'tsv',
+      'zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'iso',
+      'exe', 'msi', 'msix', 'apk', 'ipa', 'deb', 'rpm', 'appimage', 'dmg', 'pkg',
+      'dwg', 'dxf', 'stl', 'step', 'stp', 'iges', 'igs', '3mf', 'obj',
+    ])
+
+    function isDeliverableFile(file) {
+      if (!file || typeof file !== 'object') return false
+      if (file.source === 'presented') return true
+      const raw = typeof file.path === 'string' && file.path !== '' ? file.path : (typeof file.name === 'string' ? file.name : '')
+      const name = basename(raw).toLowerCase()
+      const at = name.lastIndexOf('.')
+      return at !== -1 && DELIVERABLE_EXT.has(name.slice(at + 1))
     }
 
     function isExcludedPath(path) {
@@ -1223,7 +1248,9 @@ window.__ModuleLoader__.load({
       function allowed(file, turn) {
         if (!kindEnabled(file.kind, settings)) return false
         if (!showHidden && hiddenSet.has(file.path)) return false
-        if (filter !== 'all' && file.kind !== filter) return false
+        if (filter === 'deliverables') {
+          if (!isDeliverableFile(file)) return false
+        } else if (filter !== 'all' && file.kind !== filter) return false
         if (needle) {
           const haystack = (file.path + '\n' + (file.name || '') + '\n' + (file.description || '')).toLowerCase()
           if (haystack.indexOf(needle) === -1) return false
@@ -1297,7 +1324,9 @@ window.__ModuleLoader__.load({
             assignedChild.add(row.childId + '|' + row.turn + '|' + row.path)
           }
           if (rows.length > 0) {
-            groups.push({ key: 'unassigned', kind: 'unassigned', title: labels.unassigned || 'Unassigned', subtitle: '', status: '', owner: '', members: [], writeScopes: [], childIds: [], rows: dedupeRows(rows) })
+            // The main session is the primary result of a manual turn-based run;
+            // subagent phases are supporting detail and follow it.
+            groups.unshift({ key: 'unassigned', kind: 'unassigned', title: labels.unassigned || 'Main session', subtitle: '', status: '', owner: '', members: [], writeScopes: [], childIds: [], rows: dedupeRows(rows) })
           }
         }
       } else {
@@ -1342,7 +1371,7 @@ window.__ModuleLoader__.load({
             rows.push(row)
           }
           if (rows.length > 0) {
-            groups.push({ key: 'unassigned', kind: 'unassigned', title: labels.unassigned || 'Unassigned', subtitle: '', status: '', owner: '', members: [], writeScopes: [], childIds: [], rows: dedupeRows(rows) })
+            groups.unshift({ key: 'unassigned', kind: 'unassigned', title: labels.unassigned || 'Main session', subtitle: '', status: '', owner: '', members: [], writeScopes: [], childIds: [], rows: dedupeRows(rows) })
           }
         }
       }
@@ -1351,9 +1380,8 @@ window.__ModuleLoader__.load({
 
     function resolveDimension(team, runs, preference) {
       if (preference === 'turns' || preference === 'tasks' || preference === 'runs') return preference
-      const tasks = team && Array.isArray(team.tasks) ? team.tasks : []
-      if (tasks.length > 0) return 'tasks'
-      if (Array.isArray(runs) && runs.length > 0) return 'runs'
+      // Auto is conversation-first. Task / run groups remain one click away,
+      // but a long-running subagent must not hide the main session's files.
       return 'turns'
     }
 
@@ -1481,6 +1509,53 @@ window.__ModuleLoader__.load({
       }
       if (value && typeof value === 'object' && value.ok === true && Object.prototype.hasOwnProperty.call(value, 'value')) return value.value
       return value
+    }
+
+    // DSH 0.3.0-rc.4 moved desktop path actions from remote.session to
+    // remote.desktopFiles. Prefer the new namespace and retain the old shape
+    // as a fallback for hosts that still expose it.
+    function workspacePathRemote(ctx) {
+      try {
+        const remote = ctx && ctx.remote ? ctx.remote : undefined
+        const desktopFiles = remote && remote.desktopFiles ? remote.desktopFiles : undefined
+        if (desktopFiles && typeof desktopFiles.canOpen === 'function' && typeof desktopFiles.open === 'function') {
+          return {
+            probe: function () { return desktopFiles.canOpen() },
+            open: function (request) { return desktopFiles.open(request) },
+          }
+        }
+        const legacy = remote && remote.session ? remote.session : undefined
+        if (legacy && typeof legacy.canOpenWorkspacePath === 'function' && typeof legacy.openWorkspacePath === 'function') {
+          return {
+            probe: function () { return legacy.canOpenWorkspacePath() },
+            open: function (request) { return legacy.openWorkspacePath(request) },
+          }
+        }
+      } catch (error) {
+        return null
+      }
+      return null
+    }
+
+    function probeWorkspacePathCapability(ctx) {
+      const remote = workspacePathRemote(ctx)
+      if (!remote) return Promise.resolve(false)
+      return Promise.resolve()
+        .then(function () { return remote.probe() })
+        .then(function (result) { return unwrapRemote(result) === true }, function () { return false })
+    }
+
+    function openWorkspacePathCapability(ctx, path, action) {
+      const remote = workspacePathRemote(ctx)
+      if (!remote) return Promise.reject(new Error('UNAVAILABLE'))
+      const request = action === 'reveal' ? { path: path, action: 'reveal' } : { path: path }
+      return Promise.resolve()
+        .then(function () { return remote.open(request) })
+        .then(function (result) {
+          const value = unwrapRemote(result)
+          if (value === true || (value && (value.ok === true || value.opened === true))) return true
+          throw new Error('FAILED')
+        })
     }
     //#endregion
 
@@ -2048,10 +2123,10 @@ window.__ModuleLoader__.load({
 
     //#region settings store
     const SETTINGS_KEY = 'dsh-artifacts-panel.settings.v1'
-    // v2 flips hideTurnsWithoutArtifacts to false. Legacy payloads (no
-    // settingsVersion) carried `true` only because it used to be the built-in
-    // default, so they migrate to the new default instead of inheriting it.
-    const SETTINGS_VERSION = 2
+    // v3 makes files the default view: text replies off, turns first, and the
+    // artifacts tab brought to the front when a conversation opens. Older
+    // payloads persisted the old defaults, so migrate them once.
+    const SETTINGS_VERSION = 3
     const FONT_CHOICES = [13, 15, 17, 19]
     const FONT_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5]
     const MIN_FONT_SCALE = 0.8
@@ -2068,7 +2143,7 @@ window.__ModuleLoader__.load({
       density: 'standard',
       themeMode: 'inherit',
       accentColor: 'default',
-      showReplies: true,
+      showReplies: false,
       showDocs: true,
       showImages: true,
       showFiles: true,
@@ -2077,13 +2152,13 @@ window.__ModuleLoader__.load({
       shortReplyThreshold: 30,
       ignoreKeywords: '总线无新消息,已处理到',
       pageSize: 20,
-      defaultDimension: 'auto',
+      defaultDimension: 'turns',
       showSubagents: true,
       showUnassigned: true,
       crossSessionIndex: true,
       imageView: 'list',
       showFloatingBar: true,
-      autoOpenSidebar: false,
+      autoOpenSidebar: true,
       // Additive since v2: older payloads have no key and keep the default
       // (on) without a version bump, so an existing config is never reset.
       renderMarkdown: true,
@@ -2107,7 +2182,6 @@ window.__ModuleLoader__.load({
       for (const key of BOOLEAN_SETTINGS) {
         if (typeof raw[key] === 'boolean') next[key] = raw[key]
       }
-      if (legacy) next.hideTurnsWithoutArtifacts = false
       if (typeof raw.shortReplyThreshold === 'number' && Number.isFinite(raw.shortReplyThreshold)) {
         next.shortReplyThreshold = Math.max(0, Math.min(200, Math.round(raw.shortReplyThreshold)))
       }
@@ -2120,6 +2194,12 @@ window.__ModuleLoader__.load({
       // No version bump is needed because absent values already mean "inherit".
       if (THEME_MODES.indexOf(raw.themeMode) !== -1) next.themeMode = raw.themeMode
       if (ACCENT_CHOICES.indexOf(raw.accentColor) !== -1) next.accentColor = raw.accentColor
+      if (legacy) {
+        next.showReplies = false
+        next.hideTurnsWithoutArtifacts = false
+        next.defaultDimension = 'turns'
+        next.autoOpenSidebar = true
+      }
       return next
     }
 
@@ -2324,14 +2404,16 @@ window.__ModuleLoader__.load({
         const files = turn.files.filter(function (file) {
           if (!kindEnabled(file.kind, merged)) return false
           if (!showHidden && hiddenSet.has(file.path)) return false
-          if (filter !== 'all' && file.kind !== filter) return false
+          if (filter === 'deliverables') {
+            if (!isDeliverableFile(file)) return false
+          } else if (filter !== 'all' && file.kind !== filter) return false
           if (needle) {
             const haystack = (file.path + '\n' + file.name + '\n' + (file.description || '')).toLowerCase()
             if (haystack.indexOf(needle) === -1) return false
           }
           return true
         })
-        const showReply = merged.showReplies && replyText.trim() !== ''
+        const showReply = filter !== 'deliverables' && merged.showReplies && replyText.trim() !== ''
         const replyMatches = needle === '' || replyText.toLowerCase().indexOf(needle) !== -1
         if (files.length > 0 || (filter === 'all' && showReply && replyMatches)) {
           result.push({
@@ -2384,9 +2466,9 @@ window.__ModuleLoader__.load({
     }
 
     function densityVariables(density) {
-      if (density === 'compact') return { '--ap-line': '1.45', '--ap-turn-pad': 'var(--ap-s3)', '--ap-reply-pad': 'var(--ap-s2)', '--ap-card-pad': 'var(--ap-s2) var(--ap-s3)', '--ap-gap': 'var(--ap-s2)' }
-      if (density === 'relaxed') return { '--ap-line': '1.85', '--ap-turn-pad': 'var(--ap-s6)', '--ap-reply-pad': 'var(--ap-s3)', '--ap-card-pad': 'var(--ap-s4) var(--ap-s6)', '--ap-gap': 'var(--ap-s3)' }
-      return { '--ap-line': '1.65', '--ap-turn-pad': 'var(--ap-s6)', '--ap-reply-pad': 'var(--ap-s3)', '--ap-card-pad': 'var(--ap-s3) var(--ap-s4)', '--ap-gap': 'var(--ap-s3)' }
+      if (density === 'compact') return { '--ap-line': '1.4', '--ap-turn-pad': 'var(--ap-s3)', '--ap-reply-pad': 'var(--ap-s2)', '--ap-card-pad': 'var(--ap-s2) var(--ap-s3)', '--ap-gap': 'var(--ap-s2)' }
+      if (density === 'relaxed') return { '--ap-line': '1.72', '--ap-turn-pad': 'var(--ap-s4)', '--ap-reply-pad': 'var(--ap-s3)', '--ap-card-pad': 'var(--ap-s3) var(--ap-s4)', '--ap-gap': 'var(--ap-s3)' }
+      return { '--ap-line': '1.48', '--ap-turn-pad': 'var(--ap-s3)', '--ap-reply-pad': 'var(--ap-s2)', '--ap-card-pad': 'var(--ap-s2) var(--ap-s3)', '--ap-gap': 'var(--ap-s2)' }
     }
 
     // Two neutral palettes for the forced modes. WCAG AA pairs used by the
@@ -2490,6 +2572,10 @@ window.__ModuleLoader__.load({
       const state = settings || {}
       const mode = state.themeMode === 'dark' || state.themeMode === 'light' ? state.themeMode : 'inherit'
       const vars = {}
+      // Compact secondary type. Using em keeps the user's font-size setting
+      // effective while popovers, toolbar buttons and metadata share a rhythm.
+      vars['--ap-fs-xs'] = 'max(11px, .68em)'
+      vars['--ap-fs-sm'] = 'max(12px, .78em)'
       if (mode !== 'inherit') {
         const tokens = THEME_TOKENS[mode]
         vars['--ap-bg'] = tokens.bg
@@ -2505,6 +2591,11 @@ window.__ModuleLoader__.load({
         vars['--ap-subtle'] = tokens.subtle
         vars['--ap-hover'] = tokens.hover
         vars['--ap-link'] = tokens.link
+        vars['--ap-danger'] = tokens.danger
+        vars['--ap-warn'] = tokens.warn
+        vars['--ap-success'] = tokens.success
+        vars['--ap-info'] = tokens.info
+        vars['--ap-shadow'] = mode === 'dark' ? '0 10px 28px rgba(0,0,0,.38)' : '0 10px 28px rgba(20,30,50,.14)'
         vars['--dsw-alias-state-error-primary'] = tokens.danger
         vars['--dsw-alias-state-error-secondary'] = tokens.dangerBorder
         vars['--dsw-alias-state-warn-primary'] = tokens.warn
@@ -3023,7 +3114,177 @@ window.__ModuleLoader__.load({
       '.ap-state-code{display:block;margin-top:.35em;padding:.45em .6em;border-radius:.4em;background:var(--ap-surface-2, var(--dsw-alias-bg-layer-2));border:1px solid var(--ap-border, var(--dsw-alias-border-l1));white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
       '.ap-state-copied{margin-top:.5em;font-size:max(11px,.82em);color:var(--dsw-alias-state-success-primary)}',
       '.ap-settings-subtitle{font-size:1em;font-weight:600;line-height:1.4;border-top:1px solid var(--ap-border, var(--dsw-alias-border-l1));padding-top:.9em;margin-top:.2em}',
+      // UI refresh: a quieter reading timeline. These rules come after the
+      // original skin and match its specificity so the host/default skin is
+      // replaced rather than layered on top of conflicting old card chrome.
+      '.ap-seg{gap:2px;padding:2px;border-radius:9px}',
+      '.ap-seg-btn{min-height:2.1em;padding:.3em .7em;border-radius:7px;font-size:var(--ap-fs-sm);font-weight:500;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}',
+      '.ap-seg-btn[data-active="true"]{background:var(--ap-surface-3,var(--dsw-alias-bg-layer-3));color:var(--ap-text,var(--dsw-alias-label-primary));font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}',
+      '.ap-btn{height:2.3em;border-radius:8px;font-size:var(--ap-fs-sm);font-weight:500;transition:background-color .14s ease,border-color .14s ease,color .14s ease}',
+      '.ap-btn:hover:not(:disabled){background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));border-color:var(--ap-border-strong,var(--dsw-alias-border-l2));color:var(--ap-text,var(--dsw-alias-label-primary))}',
+      '.ap-btn[data-active="true"]{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));border-color:var(--ap-accent,var(--dsw-alias-brand-primary));color:var(--ap-accent,var(--dsw-alias-brand-primary))}',
+      '.ap-iconbtn{width:1.95em;height:1.95em;border-radius:7px;transition:background-color .14s ease,color .14s ease}',
+      '.ap-iconbtn:hover{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));color:var(--ap-text,var(--dsw-alias-label-primary))}',
+      '.ap-search input{height:2.3em;border-radius:8px;font-size:var(--ap-fs-sm);transition:border-color .14s ease,background-color .14s ease}',
+      '.ap-search input:focus{border-color:var(--ap-accent,var(--dsw-alias-brand-primary));background:var(--ap-surface,var(--dsw-alias-bg-layer-1))}',
+      '.ap-seg .ap-seg-count{display:inline-flex;align-items:center;justify-content:center;min-width:1.35em;padding:0 .3em;margin-left:.25em;border-radius:999px;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));color:var(--ap-muted,var(--dsw-alias-label-secondary));font-size:max(10px,.74em);line-height:1.5;font-variant-numeric:tabular-nums}',
+      '.ap-seg-btn[data-active="true"] .ap-seg-count{background:var(--ap-surface,var(--dsw-alias-bg-layer-1));color:var(--ap-text,var(--dsw-alias-label-primary))}',
+      '.ap-filterbtn{width:auto;min-width:2.3em;padding:0 .5em;gap:.3em;justify-content:center}',
+      '.ap-filterbtn[data-active="true"]{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));border-color:var(--ap-accent,var(--dsw-alias-brand-primary));color:var(--ap-accent,var(--dsw-alias-brand-primary))}',
+      '.ap-filterbtn .ap-seg-count{display:inline-flex;align-items:center;justify-content:center;min-width:1.45em;padding:0 .3em;border-radius:999px;border:1px solid currentColor;font-size:max(10px,.72em);line-height:1.45;font-weight:600;font-variant-numeric:tabular-nums}',
+      '.ap-pop{top:calc(100% + .45em);right:0;min-width:17em;max-width:min(23em,calc(100vw - 1.5em));max-height:min(72vh,38em);overflow:auto;padding:.5em;border-radius:12px;border-color:var(--ap-border-strong,var(--dsw-alias-border-l2));box-shadow:var(--ap-shadow,0 10px 28px rgba(0,0,0,.22))}',
+      '.ap-moremenu-panel,.ap-card-menu,.ap-tabmenu-panel,.ap-exportmenu-panel{border-radius:11px;border-color:var(--ap-border-strong,var(--dsw-alias-border-l2));box-shadow:var(--ap-shadow,0 10px 28px rgba(0,0,0,.22))}',
+      '.ap-moremenu-label,.ap-pop-head{font-size:var(--ap-fs-xs);letter-spacing:.06em}',
+      '.ap-pop-sub{font-size:var(--ap-fs-xs);font-weight:600;padding:.35em .55em .18em;letter-spacing:.02em}',
+      '.ap-pop-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.15em,1fr));align-items:stretch;gap:2px;padding:2px;margin:0 .45em .48em;border:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:8px;background:var(--ap-bg,var(--dsw-alias-bg-base))}',
+      '.ap-pop-seg .ap-seg-btn{width:100%;min-width:0;min-height:1.95em;justify-content:center;padding:.28em .42em;border-radius:6px;font-size:var(--ap-fs-sm);white-space:nowrap}',
+      '.ap-pop-seg .ap-seg-btn:hover{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover))}',
+      '.ap-pop-seg .ap-seg-btn[data-active="true"]:hover{background:var(--ap-surface-3,var(--dsw-alias-bg-layer-3))}',
+      '.ap-pop-row{min-height:2.2em;padding:.5em .6em;border-radius:7px;font-size:var(--ap-fs-sm)}',
+      '.ap-pop-divider{background:var(--ap-border,var(--dsw-alias-border-l1));margin:.35em 0}',
+      '.ap-pop:not(.ap-hidden-pop){gap:.12em;padding:.5em}',
+      '.ap-pop-sub{padding:.35em .55em .22em}',
+      '.ap-pop-head{padding:.25em .55em .15em}',
+      '.ap-pop-row:disabled{opacity:.46;cursor:default}',
+      '.ap-pop-row:disabled:hover{background:transparent}',
+      '.ap-pop-row[aria-pressed="true"] .ap-pop-check{font-weight:700}',
+      '.ap-menu-item{min-height:2.15em;gap:.55em;padding:.42em .55em;border-radius:7px;font-size:var(--ap-fs-sm);white-space:normal;line-height:1.32}',
+      '.ap-menu-item svg{width:1.1em;height:1.1em;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-moremenu-label{padding:.4em .55em .18em}',
+      '.ap-menu-note{padding:.4em .55em .32em}',
+      '.ap-page .ap-card{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"icon main actions" "icon meta actions";align-items:start;gap:.1em .65em;border:0;border-bottom:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:0;background:transparent;padding:.52em .2em;transition:background-color .14s ease}',
+      '.ap-page .ap-card:hover{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));border-color:var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-page .ap-card:focus-within{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover))}',
+      '.ap-page .ap-card-icon{grid-area:icon;width:1.65em;height:1.65em;margin-top:.1em;border-color:var(--ap-border,var(--dsw-alias-border-l1));border-radius:7px;background:transparent;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page .ap-card-main{grid-area:main;max-width:none;min-width:0;pointer-events:none}',
+      '.ap-page .ap-card-name{font-size:.95em;font-weight:600;line-height:1.45;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}',
+      '.ap-page .ap-card-path{margin-top:.06em;font-size:var(--ap-fs-xs);line-height:1.45;color:var(--ap-subtle,var(--dsw-alias-label-tertiary))}',
+      '.ap-page .ap-card-desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:none;margin-top:.14em;font-size:var(--ap-fs-sm);line-height:1.42;white-space:normal;overflow:hidden;color:var(--ap-muted,var(--dsw-alias-label-secondary));pointer-events:auto}',
+      '.ap-page .ap-card-meta{grid-area:meta;justify-content:flex-start;max-width:none;gap:.3em;padding-left:0;font-size:var(--ap-fs-xs);color:var(--ap-subtle,var(--dsw-alias-label-tertiary));pointer-events:none}',
+      '.ap-page .ap-chip{border:0;border-radius:999px;padding:0 .5em;line-height:1.65;font-size:max(10px,.74em);font-weight:500;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page .ap-card-actions{grid-area:actions;margin-top:-.06em;gap:.05em;opacity:.68;transition:opacity .14s ease}',
+      '.ap-page .ap-card:hover .ap-card-actions,.ap-page .ap-card:focus-within .ap-card-actions{opacity:1}',
+      '.ap-page .ap-card-actions .ap-iconbtn{opacity:1;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page .ap-pinned{border:0;border-radius:0;background:transparent;padding:.9em 0 .25em;margin:0 0 .1em}',
+      '.ap-page .ap-pinned-title{margin-bottom:.45em;font-size:var(--ap-fs-xs);letter-spacing:.04em}',
+      '.ap-page .ap-turn{border-top:1px solid var(--ap-border,var(--dsw-alias-border-l1));padding:var(--ap-turn-pad,var(--ap-s4)) 0 var(--ap-s4)}',
+      '.ap-pinned + .ap-turn{border-top:0;padding-top:var(--ap-s3)}',
+      '.ap-page .ap-turn-head{gap:.5em;margin-bottom:.5em;padding:.2em 0 .35em;background:var(--ap-bg,var(--dsw-alias-bg-base))}',
+      '.ap-page .ap-turn-no{font-size:var(--ap-fs-xs);font-weight:650;letter-spacing:.02em}',
+      '.ap-page .ap-turn-time{font-size:var(--ap-fs-xs)}',
+      '.ap-page .ap-turn-meta{border:0;border-radius:0;padding:0;background:transparent;font-size:var(--ap-fs-xs)}',
+      '.ap-page .ap-reply{border:0;border-radius:0;background:transparent;padding:.05em 0 .35em;margin-bottom:.55em}',
+      '.ap-page .ap-reply-head{margin-bottom:.3em}',
+      '.ap-page .ap-reply-label{font-size:var(--ap-fs-xs);letter-spacing:.06em}',
+      '.ap-page .ap-reply-text{font-size:.98em;line-height:1.58}',
+      '.ap-page-sidebar .ap-reply-text{font-size:var(--ap-fs-sm);line-height:1.56;color:var(--ap-text,var(--dsw-alias-label-primary))}',
+      '.ap-page .ap-group{border-top:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:0;padding:var(--ap-turn-pad,var(--ap-s4)) 0 .25em}',
+      '.ap-page .ap-group-head{gap:.5em;padding-bottom:.3em}',
+      '.ap-page .ap-group-title{font-size:.98em;font-weight:650;letter-spacing:.01em}',
+      '.ap-page .ap-group-body{padding:.05em 0 .25em}',
+      '.ap-page .ap-grid{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-page .ap-state{padding:4em 1em;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page .ap-state-icon{border:0;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));border-radius:12px;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page .ap-state-title{font-weight:650;letter-spacing:.01em}',
+      '.ap-page .ap-state-body{font-size:var(--ap-fs-sm);line-height:1.65}',
+      '.ap-page .ap-onboard{border:0;border-left:2px solid var(--ap-accent,var(--dsw-alias-brand-primary));border-radius:0;background:transparent;padding:.35em 0 .35em .85em;margin:.85em 0 .3em}',
+      '.ap-page .ap-onboard-icon{background:transparent;color:var(--ap-accent,var(--dsw-alias-brand-primary))}',
+      '.ap-page .ap-error{border:0;border-left:2px solid var(--ap-danger,var(--dsw-alias-state-error-primary,#c43131));border-radius:0;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));padding:.55em .8em}',
+      '.ap-page .ap-skel-card{height:3.35em;border:0;border-bottom:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:0;background:transparent}',
+      '.ap-page .ap-all-body{grid-template-columns:minmax(13em,18em) minmax(0,1fr);gap:1.25em}',
+      '.ap-page .ap-all-tree{border:0;border-right:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:0;background:transparent;padding:0 1em 0 0}',
+      '.ap-page .ap-all-panel{border:0;border-radius:0;background:transparent;padding:0}',
+      '.ap-all-panel-head{padding-bottom:.55em;margin-bottom:.45em;border-bottom:1px solid var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-all-panel-title{font-size:1em;font-weight:650}',
+      '.ap-page .ap-ws + .ap-ws{border-top:1px solid var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-page .ap-sess[data-active="true"]{border-radius:7px;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));box-shadow:inset 2px 0 0 var(--ap-accent,var(--dsw-alias-brand-primary))}',
+      '.ap-drawer{box-shadow:var(--ap-shadow,0 10px 28px rgba(0,0,0,.22));border-left-color:var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-drawer-head{padding:.9em 1.05em;border-color:var(--ap-border,var(--dsw-alias-border-l1))}',
+      '.ap-drawer-body{padding:1em 1.1em 3em}',
+      '.ap-settings{max-width:720px;gap:1.15em}',
+      '.ap-settings-title{font-weight:650;letter-spacing:.01em}',
+      '.ap-settings-group{gap:.75em;border:0;border-top:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:0;background:transparent;padding:.9em 0 0}',
+      '.ap-settings-group-title{font-weight:650}',
+      '.ap-settings-label{font-weight:500}',
+      '.ap-settings-seg{border-radius:8px}',
+      '.ap-settings-preview{border:0;border-left:2px solid var(--ap-accent,var(--dsw-alias-brand-primary));border-radius:0;background:var(--ap-surface,var(--dsw-alias-bg-layer-1));padding:.7em .8em}',
+      '.ap-settings-forced{box-shadow:none;border-radius:0;background:transparent;padding:.9em 0 0}',
+      '.ap-theme-preview{border-radius:10px}',
+      '.ap-page button:focus-visible,.ap-page input:focus-visible,.ap-page a:focus-visible,.ap-page [tabindex]:focus-visible,.ap-settings button:focus-visible,.ap-settings input:focus-visible{outline:2px solid var(--ap-accent,var(--dsw-alias-brand-primary));outline-offset:2px}',
+      '.ap-page .ap-card-hit:focus-visible{outline-offset:-2px;border-radius:6px}',
+      '.ap-page-sidebar .ap-head-inner,.ap-page-sidebar .ap-content{max-width:100%}',
+      '.ap-page-sidebar .ap-head{padding:.5em .78em .46em}',
+      '.ap-page-sidebar .ap-title-row{flex-direction:column;align-items:stretch;gap:.12em}',
+      '.ap-page-sidebar .ap-title{font-size:1em;line-height:1.25}',
+      '.ap-page-sidebar .ap-title-actions{justify-content:flex-start}',
+      '.ap-page-sidebar .ap-stats{justify-content:flex-start;font-size:var(--ap-fs-xs);line-height:1.32;white-space:normal}',
+      '.ap-page-sidebar .ap-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity actions" "filter filter";gap:.32em .35em;margin-top:.38em;align-items:start}',
+      '.ap-page-sidebar .ap-toolbar-identity{grid-area:identity;min-width:0;gap:.32em}',
+      '.ap-page-sidebar .ap-toolbar-actions{grid-area:actions;justify-self:end;gap:.28em}',
+      '.ap-page-sidebar .ap-toolbar-filter{grid-area:filter;min-width:0;flex-wrap:nowrap}',
+      '.ap-page-sidebar .ap-search{flex:1 1 6em;min-width:0;max-width:none}',
+      '.ap-page-sidebar .ap-seg{gap:2px;padding:2px}',
+      '.ap-page-sidebar .ap-seg-btn{min-height:1.9em;padding:.25em .56em;font-size:var(--ap-fs-sm)}',
+      '.ap-page-sidebar .ap-btn{height:2.15em;padding:0 .52em;font-size:var(--ap-fs-sm)}',
+      '.ap-page-sidebar .ap-search input{height:2.15em;padding-left:2.25em;font-size:var(--ap-fs-sm)}',
+      '.ap-page-sidebar .ap-search-icon{left:.62em}',
+      '.ap-page-sidebar .ap-filter-wrap{width:auto;flex:none;position:static}',
+      '.ap-page-sidebar .ap-pop{position:absolute;left:.6em;right:.6em;top:calc(100% + .12em);width:auto;min-width:0;max-width:none;max-height:min(70vh,34em);overflow:auto;padding:.5em;gap:.12em}',
+      '.ap-page-sidebar .ap-moremenu{position:static}',
+      '.ap-page-sidebar .ap-moremenu-panel{position:absolute;left:.6em;right:.6em;top:calc(100% + .12em);width:auto;min-width:0;max-width:none;max-height:min(74vh,36em);overflow:auto;padding:.4em}',
+      '.ap-page-sidebar .ap-onboard{gap:.55em;padding:.22em 0 .22em .7em;margin:.52em 0 .2em}',
+      '.ap-page-sidebar .ap-onboard-icon{width:1.75em;height:1.75em;border-radius:8px}',
+      '.ap-page-sidebar .ap-onboard-title{font-size:1em;line-height:1.35}',
+      '.ap-page-sidebar .ap-onboard-body{font-size:var(--ap-fs-sm);line-height:1.46}',
+      '.ap-page-sidebar .ap-onboard-actions{gap:.4em;margin-top:.42em}',
+      '.ap-page-sidebar .ap-body{padding:var(--ap-s1) var(--ap-s2) var(--ap-s6)}',
+      '.ap-page-sidebar .ap-all-body{grid-template-columns:1fr;gap:.9em}',
+      '.ap-page-sidebar .ap-all-tree{border-right:0;border-bottom:1px solid var(--ap-border,var(--dsw-alias-border-l1));padding:0 0 .75em;max-height:14em}',
+      '.ap-page-sidebar .ap-all-panel{padding:0}',
+      '.ap-page-sidebar.ap-layout-two-column .ap-grid,.ap-page-sidebar.ap-layout-split .ap-grid{display:flex;flex-direction:column;grid-template-columns:none;gap:0}',
+      '@media (max-width:900px){.ap-page .ap-all-body{grid-template-columns:1fr;gap:.9em}.ap-page .ap-all-tree{border-right:0;border-bottom:1px solid var(--ap-border,var(--dsw-alias-border-l1));padding:0 0 .75em;max-height:14em}}',
+      '@media (max-width:720px){.ap-head-inner,.ap-content{max-width:calc(100% - 28px)}.ap-head{padding:.8em 0 .55em}.ap-title-row{align-items:flex-start;gap:.55em}.ap-toolbar{gap:.45em}.ap-page .ap-toolbar-identity{order:1;flex:1 1 auto}.ap-page .ap-toolbar-actions{order:2;margin-left:auto}.ap-page .ap-toolbar-filter{order:3;flex:1 1 100%;flex-wrap:nowrap}.ap-search{min-width:0;max-width:none}.ap-page .ap-card{padding:.62em .15em}}',
       '@media (prefers-reduced-motion: reduce){.ap-page *,.ap-settings *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.ap-spin,.ap-skel{animation:none!important}}',
+      // local.5 「只显示产物」: one quiet title, two icon actions and a flat file list.
+      // The old toolbar, onboarding copy, stats, turn headers and group headers
+      // stay in the component for the other hosts, but are not rendered as UI.
+      '.ap-page.ap-page-simple .ap-head{padding:.38em .58em .16em}',
+      '.ap-page.ap-page-simple .ap-head-inner{max-width:100%}',
+      '.ap-page.ap-page-simple .ap-title-row{flex-direction:row;align-items:center;justify-content:space-between;gap:.35em}',
+      '.ap-page.ap-page-simple .ap-title{font-size:1em;font-weight:650;line-height:1.35;letter-spacing:.01em}',
+      '.ap-page.ap-page-simple .ap-sub,.ap-page.ap-page-simple .ap-title-actions,.ap-page.ap-page-simple .ap-onboard,.ap-page.ap-page-simple .ap-toolbar-identity,.ap-page.ap-page-simple .ap-toolbar-filter{display:none!important}',
+      '.ap-page.ap-page-simple .ap-toolbar{display:flex!important;align-items:center!important;justify-content:flex-end!important;width:auto!important;min-width:0;margin:0 0 0 auto!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions{display:flex!important;align-items:center;justify-self:auto!important;gap:.08em!important;margin-left:auto!important}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn{display:inline-flex!important;align-items:center;justify-content:center;width:1.9em!important;height:1.9em!important;min-height:0!important;padding:0!important;border:0!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;color:var(--ap-muted,var(--dsw-alias-label-secondary))!important;font-size:1em!important;line-height:1!important;gap:0!important;cursor:pointer;transition:background .12s ease,color .12s ease}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn:hover:not(:disabled){background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover))!important;color:var(--ap-text,var(--dsw-alias-label-primary))!important}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn[data-active="true"]{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover))!important;color:var(--ap-text,var(--dsw-alias-label-primary))!important}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn:disabled{opacity:.45;cursor:default}',
+      '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn span{display:none!important}',
+      '.ap-page.ap-page-simple .ap-moremenu{position:static}',
+      '.ap-page.ap-page-simple .ap-moremenu-panel{left:.55em;right:.55em;top:calc(100% + .12em);width:auto;min-width:0;max-width:none;max-height:min(76vh,38em);overflow:auto;z-index:9}',
+      '.ap-page.ap-page-simple .ap-menu-search{display:flex;align-items:center;gap:.38em;height:2.15em;margin:.1em 0 .4em;padding:0 .6em;border:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:7px;background:var(--ap-bg,var(--dsw-alias-bg-base));color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page.ap-page-simple .ap-menu-search:focus-within{border-color:var(--ap-accent,var(--dsw-alias-brand-primary));box-shadow:0 0 0 2px color-mix(in srgb,var(--ap-accent,var(--dsw-alias-brand-primary)) 18%,transparent)}',
+      '.ap-page.ap-page-simple .ap-menu-search-icon{display:inline-flex;flex:none}',
+      '.ap-page.ap-page-simple .ap-menu-search input{flex:1;min-width:0;height:100%;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--ap-text,var(--dsw-alias-label-primary));font:inherit;font-size:.94em}',
+      '.ap-page.ap-page-simple .ap-moremenu-options{display:flex;flex-direction:column;min-width:0}',
+      '.ap-page.ap-page-simple .ap-body{padding:0 .58em .9em}',
+      '.ap-page.ap-page-simple .ap-content{max-width:100%;margin:0}',
+      '.ap-page.ap-page-simple .ap-grid.ap-simple-list{display:flex;flex-direction:column;gap:0;margin:0;padding:.12em 0 0;border:0}',
+      '.ap-page.ap-page-simple .ap-card{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"icon main";align-items:center;column-gap:.62em;row-gap:0;min-height:2.15em;margin:0;padding:.34em .34em;border:0!important;border-radius:6px!important;background:transparent;box-shadow:none;line-height:1.35;transition:background .12s ease}',
+      '.ap-page.ap-page-simple .ap-card:hover,.ap-page.ap-page-simple .ap-card:focus-within,.ap-page.ap-page-simple .ap-card[data-menu-open="true"]{background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover))}',
+      '.ap-page.ap-page-simple .ap-card-icon{grid-area:icon;display:inline-flex;align-items:center;justify-content:center;width:1.45em;height:1.45em;border:0;border-radius:0;background:transparent;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page.ap-page-simple .ap-card-icon svg{width:1.25em;height:1.25em}',
+      '.ap-page.ap-page-simple .ap-card-main{grid-area:main;display:block;min-width:0;padding:0}',
+      '.ap-page.ap-page-simple .ap-card-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:.92em;font-weight:500;line-height:1.45;letter-spacing:0;color:var(--ap-text,var(--dsw-alias-label-primary))}',
+      '.ap-page.ap-page-simple .ap-card-path,.ap-page.ap-page-simple .ap-card-desc,.ap-page.ap-page-simple .ap-card-meta{display:none!important}',
+      '.ap-page.ap-page-simple .ap-card-actions{position:absolute;right:.22em;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:.05em;padding:0 .08em;border-radius:5px;background:var(--ap-hover,var(--dsw-alias-interactive-bg-hover));opacity:0;pointer-events:none;transition:opacity .1s ease}',
+      '.ap-page.ap-page-simple .ap-card:hover .ap-card-actions,.ap-page.ap-page-simple .ap-card:focus-within .ap-card-actions,.ap-page.ap-page-simple .ap-card[data-menu-open="true"] .ap-card-actions{opacity:1;pointer-events:auto}',
+      '.ap-page.ap-page-simple .ap-card-actions .ap-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:1.65em;height:1.65em;padding:0;border:0;border-radius:4px;background:transparent;color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
+      '.ap-page.ap-page-simple .ap-card-actions .ap-iconbtn:hover{color:var(--ap-text,var(--dsw-alias-label-primary));background:var(--ap-surface,var(--dsw-alias-bg-layer-1))}',
+      '.ap-page.ap-page-simple .ap-card-hit{position:absolute;inset:0;border-radius:6px}',
+      '.ap-page.ap-page-simple .ap-simple-empty{display:flex;flex-direction:column;align-items:flex-start;gap:.5em;padding:.85em .34em;color:var(--ap-muted,var(--dsw-alias-label-secondary));font-size:.9em;line-height:1.5}',
+      '.ap-page.ap-page-simple .ap-simple-empty .ap-btn{height:1.95em;padding:0 .62em;font-size:.9em}',
+      '.ap-page.ap-page-simple .ap-skel-lines{padding:.4em .1em}',
     ].join('\n')
     // The floating bar renders in `shell.overlay`, outside the panel's own
     // <style>, so its rules travel with the component.
@@ -3158,6 +3419,37 @@ window.__ModuleLoader__.load({
 
     function sortRows(rows, mode) {
       return sortFiles(rows, mode)
+    }
+
+    // local.5: the sidebar is a file list, not a transcript. Flatten visible
+    // turns into one path-deduplicated list (newest turn wins) so a persistent
+    // deliverable such as a report or a refreshed screenshot appears once.
+    function flattenArtifactRows(turns) {
+      const rows = []
+      const seen = new Set()
+      for (const turn of turns || []) {
+        for (const file of (turn && turn.files) || []) {
+          const path = file && file.path ? String(file.path) : ''
+          if (!path || seen.has(path)) continue
+          seen.add(path)
+          rows.push(Object.assign({}, file, { turn: Number(turn.turn) || 0 }))
+        }
+      }
+      return rows
+    }
+
+    function flattenArtifactGroups(groups) {
+      const rows = []
+      const seen = new Set()
+      for (const group of groups || []) {
+        for (const file of (group && group.rows) || []) {
+          const path = file && file.path ? String(file.path) : ''
+          if (!path || seen.has(path)) continue
+          seen.add(path)
+          rows.push(file)
+        }
+      }
+      return rows
     }
 
     function errorSummary(t, code, sessionId) {
@@ -3493,10 +3785,10 @@ window.__ModuleLoader__.load({
         }, iconClose(12)))]
     }
 
-    // Auto-open is a convenience, not a navigation: it only fires on the first
-    // mount of a conversation (or when a different conversation opens), only
-    // while the right column is collapsed, and it never surfaces a toast. The
-    // runtime owns the actual placement/dedupe, so the first failure is silent.
+    // Auto-open fires on the first mount of a conversation (or when a different
+    // conversation opens) and brings the artifacts tab to the front, even if the
+    // right column currently shows another page. It never surfaces a toast and
+    // each conversation triggers at most once; the runtime owns the placement.
     function AutoOpenSidebar(props) {
       const settings = useSettings()
       const selection = typeof props.useSelection === 'function' ? props.useSelection() : null
@@ -3506,14 +3798,34 @@ window.__ModuleLoader__.load({
         if (!sessionId) return undefined
         if (opened.current === null) opened.current = new Set()
         if (opened.current.has(sessionId)) return undefined
-        opened.current.add(sessionId)
         if (settings.autoOpenSidebar !== true) return undefined
-        try {
-          if (typeof props.ensureSidebar === 'function') props.ensureSidebar()
-        } catch (error) {
-          // A host that refuses the auto-open must not interrupt the session.
+        let cancelled = false
+        let timer = null
+        let attempts = 0
+        // The shell overlay mounts before the right sidebar has adopted this
+        // session, and openTab() throws until that surface exists. Retry the
+        // reveal briefly instead of consuming the once-per-session attempt on
+        // a swallowed "no session surface is mounted" error.
+        const attempt = function () {
+          if (cancelled || opened.current.has(sessionId)) return
+          let revealed = false
+          try {
+            revealed = typeof props.ensureSidebar === 'function' && props.ensureSidebar() === true
+          } catch (error) {
+            // A host that refuses the auto-open must not interrupt the session.
+          }
+          if (revealed) {
+            opened.current.add(sessionId)
+            return
+          }
+          attempts += 1
+          if (attempts < 30) timer = window.setTimeout(attempt, 120)
         }
-        return undefined
+        attempt()
+        return function () {
+          cancelled = true
+          if (timer !== null) window.clearTimeout(timer)
+        }
       }, [sessionId, settings.autoOpenSidebar])
       return null
     }
@@ -3599,14 +3911,13 @@ window.__ModuleLoader__.load({
       const [allIndex, setAllIndex] = React.useState({ status: 'idle', data: null, error: '' })
       const [indexTick, setIndexTick] = React.useState(0)
       const [refreshKey, setRefreshKey] = React.useState(0)
-      const [filter, setFilter] = React.useState('all')
+      const [filter, setFilter] = React.useState('deliverables')
       const [query, setQuery] = React.useState('')
       const [showHidden, setShowHidden] = React.useState(false)
       const [showAllTurns, setShowAllTurns] = React.useState(false)
       // 单条「恢复显示」：被噪音规则隐藏的轮次在这里登记后，规则仍保留，但该轮
       // 始终可见。只存在本次会话内，不改用户的过滤器设置。
       const [revealedTurns, setRevealedTurns] = React.useState({})
-      const [menuOpen, setMenuOpen] = React.useState(false)
       const [filterOpen, setFilterOpen] = React.useState(false)
       const [explainOpen, setExplainOpen] = React.useState(false)
       const [settingsOpen, setSettingsOpen] = React.useState(false)
@@ -3674,8 +3985,6 @@ window.__ModuleLoader__.load({
       const moreRef = React.useRef(null)
       const cardMenuRef = React.useRef(null)
       const settingsRef = React.useRef(null)
-      const titleMenuRef = React.useRef(null)
-
       // Focus traps: the filter popover, the toolbar ⋯ menu, the per-card menu
       // and the settings drawer all keep Tab inside and return focus on close.
       useFocusTrap(filterOpen, filterRef, function () { setFilterOpen(false) })
@@ -3683,7 +3992,6 @@ window.__ModuleLoader__.load({
       useFocusTrap(moreOpen, moreRef, function () { setMoreOpen(false) })
       useFocusTrap(cardMenu !== null, cardMenuRef, function () { setCardMenu(null) })
       useFocusTrap(settingsOpen, settingsRef, function () { setSettingsOpen(false) })
-      useFocusTrap(menuOpen, titleMenuRef, function () { setMenuOpen(false) })
 
       React.useEffect(function () {
         return function () {
@@ -3984,7 +4292,6 @@ window.__ModuleLoader__.load({
         setFilterOpen(false)
         setExplainOpen(false)
         setMoreOpen(false)
-        setMenuOpen(false)
         setCardMenu(null)
         setSettingsOpen(true)
       }
@@ -3996,7 +4303,6 @@ window.__ModuleLoader__.load({
       function toggleFilterPopover() {
         setExplainOpen(false)
         setMoreOpen(false)
-        setMenuOpen(false)
         setCardMenu(null)
         setFilterOpen(function (value) { return !value })
       }
@@ -4005,7 +4311,6 @@ window.__ModuleLoader__.load({
       function toggleExplainPopover() {
         setFilterOpen(false)
         setMoreOpen(false)
-        setMenuOpen(false)
         setCardMenu(null)
         setExplainOpen(function (value) { return !value })
       }
@@ -4022,7 +4327,6 @@ window.__ModuleLoader__.load({
       function toggleMoreMenu() {
         setFilterOpen(false)
         setExplainOpen(false)
-        setMenuOpen(false)
         setCardMenu(null)
         setMoreOpen(function (value) { return !value })
       }
@@ -4152,12 +4456,13 @@ window.__ModuleLoader__.load({
       }
 
       const counts = React.useMemo(function () {
-        const next = { all: 0, doc: 0, image: 0, file: 0 }
+        const next = { all: 0, deliverables: 0, doc: 0, image: 0, file: 0 }
         for (const turn of data.turns) {
           for (const file of turn.files) {
             if (!kindEnabled(file.kind, settings)) continue
             if (!showHidden && hiddenSet.has(file.path)) continue
             next.all += 1
+            if (isDeliverableFile(file)) next.deliverables += 1
             next[file.kind] = (next[file.kind] || 0) + 1
           }
         }
@@ -4276,21 +4581,20 @@ window.__ModuleLoader__.load({
       }, [visibleTurns, sortMode])
       const effectiveImageView = imageView || (settings.imageView === 'gallery' ? 'gallery' : 'list')
       const showGallery = isTurnsDimension && filter === 'image' && effectiveImageView === 'gallery'
+      const simpleRows = sortRows(isTurnsDimension ? flattenArtifactRows(visibleTurns) : flattenArtifactGroups(groupResult), sortMode)
 
       const groupResultRef = React.useRef(groupResult)
       groupResultRef.current = groupResult
       React.useEffect(function () {
         if (dimension === 'turns' || !settings.showSubagents) return
         for (const group of groupResultRef.current) {
-          if (expandedGroups[group.key] !== true) continue
           for (const childId of group.childIds || []) {
-            const session = data.sessions ? data.sessions[childId] : undefined
-            if (session && session.running) ensureChild(childId)
+            ensureChild(childId)
           }
         }
       }, [pollTick, dimension, expandedGroups, settings.showSubagents])
 
-      const activeFilterKind = filter === 'doc' ? t('filter.docs') : (filter === 'image' ? t('filter.images') : (filter === 'file' ? t('filter.files') : ''))
+      const activeFilterKind = filter === 'deliverables' ? t('filter.deliverables') : (filter === 'doc' ? t('filter.docs') : (filter === 'image' ? t('filter.images') : (filter === 'file' ? t('filter.files') : '')))
       // Chips list exactly the conditions that are narrowing the list, each
       // removable on its own; the empty state renders them.
       const emptyChips = []
@@ -4446,7 +4750,9 @@ window.__ModuleLoader__.load({
         if (id === 'reveal' || id === 'open') {
           Promise.resolve()
             .then(function () { return props.openPath(file.path, id === 'reveal' ? 'reveal' : 'open') })
-            .then(function () { /* native actions report nothing on success */ }, function () { showToast(t('file.failed')) })
+            .then(function () { /* native actions report nothing on success */ }, function (error) {
+              showToast(t(error && error.message === 'UNAVAILABLE' ? 'file.failed' : 'file.actionFailed'))
+            })
           return
         }
         if (id === 'copy') {
@@ -4635,14 +4941,6 @@ window.__ModuleLoader__.load({
             turn.files.length > 0 ? h('div', { className: 'ap-grid' }, sortFiles(turn.files, sortMode).map(function (file) { return card(file, turn) })) : null))
       }
 
-      function segButton(id, label, count) {
-        return h('button', {
-          type: 'button', className: 'ap-seg-btn', 'data-active': filter === id ? 'true' : 'false',
-          'aria-pressed': filter === id ? 'true' : 'false',
-          onClick: function () { setFilter(id) },
-        }, h('span', null, label), count !== undefined ? h('span', { className: 'ap-seg-count' }, String(count)) : null)
-      }
-
       function scopeButton(id, label) {
         return h('button', {
           type: 'button', className: 'ap-seg-btn', 'data-active': scope === id ? 'true' : 'false',
@@ -4677,6 +4975,9 @@ window.__ModuleLoader__.load({
         const flag = expandedGroups[group.key]
         if (flag === true) return true
         if (flag === false) return false
+        // Main-session output is expanded by default in the narrow sidebar;
+        // an explicit user collapse still wins.
+        if (group.kind === 'unassigned') return true
         return !compact
       }
 
@@ -4760,8 +5061,6 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ap-skel', style: { width: '38%' } }),
             h('div', { className: 'ap-skel', style: { width: '82%' } }),
             h('div', { className: 'ap-skel', style: { width: '64%' } })),
-          h('div', { className: 'ap-skel-grid' },
-            h('div', { className: 'ap-skel-card' }), h('div', { className: 'ap-skel-card' }), h('div', { className: 'ap-skel-card' })),
           h('div', { className: 'ap-skel-status' }, t('loading'))))
       } else if (data.status === 'error') {
         const info = errorSummary(t, data.error, sessionId)
@@ -4771,71 +5070,25 @@ window.__ModuleLoader__.load({
           diagnostics: diagnosticsText(settings, data.error),
           onRetry: function () { setRefreshKey(function (value) { return value + 1 }) },
         }))
-      } else if (isTurnsDimension && visibleTurns.length === 0) {
-        // Three distinct states: first use (nothing collected yet), filtered
-        // empty (list hidden by our own controls, chips can lift each one) and
-        // the error state above.
-        if (data.turns.length === 0) {
-          content.push(h(EmptyNew, { key: 'empty-new', t: t, onSettings: openSettingsDrawer }))
-        } else {
-          content.push(h(EmptyFiltered, {
-            key: 'empty-filtered', t: t,
-            chips: emptyChips,
-            onClear: clearFilters,
-            onShowAll: showAllTurns ? null : function () { setShowAllTurns(true) },
-          }))
-        }
-      } else if (!isTurnsDimension && groupResult.length === 0) {
-        if (data.turns.length === 0) {
-          content.push(h(EmptyNew, { key: 'empty-new-dimension', t: t, onSettings: openSettingsDrawer }))
-        } else {
-          content.push(h(EmptyFiltered, {
-            key: 'empty-filtered-dimension', t: t,
-            chips: emptyChips,
-            onClear: function () { setUserDimension('turns'); setExtraPages(0); clearFilters() },
-            onShowAll: showAllTurns ? null : function () { setShowAllTurns(true) },
-          }))
-        }
+      } else if (simpleRows.length === 0) {
+        // local.5 keeps empty states equally quiet: one sentence, plus a reset
+        // action only when the user's own filters are what hid every file.
+        content.push(h('div', { key: 'empty-simple', className: 'ap-simple-empty' },
+          h('div', null, data.turns.length === 0 ? t('empty.title') : t('empty.filtered')),
+          data.turns.length > 0 ? h('button', {
+            type: 'button', className: 'ap-btn',
+            onClick: function () { clearFilters(); setQuery(''); setUserDimension('turns') },
+          }, t('empty.clear')) : null))
       } else {
-        if (pinned.length > 0 && !showGallery) {
-          content.push(h('div', { key: 'pinned', className: 'ap-pinned' },
-            h('div', { className: 'ap-pinned-title' }, iconPin(12), h('span', null, t('pinned.title') + ' · ' + pinned.length)),
-            h('div', { className: 'ap-grid' }, pinned.map(function (entry) { return card(entry.file, { turn: entry.turn }) }))))
-        }
-        if (showGallery) {
-          content.push(h(ImageGallery, {
-            key: 'gallery',
-            t: t,
-            items: galleryList,
-            src: function (file) { return typeof props.gallerySrc === 'function' ? props.gallerySrc(file.path) : fileAddress(sessionId, file.path) },
-            onOpen: function (index) { setLightbox(index) },
-          }))
-        } else if (isTurnsDimension) {
-          for (const turn of renderedTurns) content.push(turnSection(turn))
-          if (remainingItems > 0) {
-            content.push(h('div', { key: 'loadmore', className: 'ap-loadmore' },
-              h('button', {
-                type: 'button', className: 'ap-btn',
-                onClick: function () { setExtraPages(function (value) { return value + 1 }) },
-              }, t('pagination.loadOlder', { count: remainingItems }))))
-          } else if (settings.pageSize !== 'all' && visibleTurns.length > settings.pageSize) {
-            content.push(h('div', { key: 'loadmore-done', className: 'ap-loadmore' },
-              h('span', { className: 'ap-loadmore-done' }, t('pagination.shownAll', { count: visibleTurns.length }))))
-          }
-        } else {
-          for (const group of renderedGroups) content.push(groupHeader(group))
-          if (remainingItems > 0) {
-            content.push(h('div', { key: 'loadmore-groups', className: 'ap-loadmore' },
-              h('button', {
-                type: 'button', className: 'ap-btn',
-                onClick: function () { setExtraPages(function (value) { return value + 1 }) },
-              }, t('pagination.loadGroups', { count: remainingItems }))))
-          }
-        }
+        // Flat, unboxed rows: no turn headers, final replies, paths,
+        // descriptions, type chips, task cards, run cards or pinned section.
+        content.push(h('div', { key: 'files', className: 'ap-grid ap-simple-list' }, simpleRows.map(function (row) {
+          return card(row, { turn: row.turn })
+        })))
       }
 
       function runSidebarAction(name) {
-        setMenuOpen(false)
+        setMoreOpen(false)
         const actions = props.sidebarActions
         if (!actions || typeof actions[name] !== 'function') {
           showToast(t('sidebar.actionUnavailable'))
@@ -4890,7 +5143,7 @@ window.__ModuleLoader__.load({
               'data-active': String(value) === String(option.value) ? 'true' : 'false',
               'aria-pressed': String(value) === String(option.value) ? 'true' : 'false',
               onClick: function () { onChange(option.value) },
-            }, option.label)
+            }, h('span', null, option.label), option.count !== undefined && option.count !== null ? h('span', { className: 'ap-seg-count' }, String(option.count)) : null)
           })))
       }
 
@@ -4907,8 +5160,16 @@ window.__ModuleLoader__.load({
           { value: 'list', label: t('action.list') },
           { value: 'gallery', label: t('action.gallery') },
         ]
+        const typeOptions = [
+          { value: 'all', label: t('filter.all'), count: scope === 'session' ? counts.all : undefined },
+          { value: 'deliverables', label: t('filter.deliverables'), count: scope === 'session' ? counts.deliverables : undefined },
+          { value: 'doc', label: t('filter.docs'), count: scope === 'session' ? counts.doc : undefined },
+          { value: 'image', label: t('filter.images'), count: scope === 'session' ? counts.image : undefined },
+          { value: 'file', label: t('filter.files'), count: scope === 'session' ? counts.file : undefined },
+        ]
         return h('div', { className: 'ap-pop', role: 'dialog', 'aria-label': t('filter.heading'), ref: filterRef },
           h('div', { className: 'ap-pop-head' }, t('filter.heading')),
+          filterSegRow(t('filter.type'), typeOptions, filter, function (value) { setFilter(value) }),
           sessionScope && isTurnsDimension ? filterToggleRow(t('filter.onlyArtifacts'), t('filter.onlyArtifacts.help'), settings.hideTurnsWithoutArtifacts === true, function () {
             setSettings({ hideTurnsWithoutArtifacts: settings.hideTurnsWithoutArtifacts !== true })
           }) : null,
@@ -4929,10 +5190,73 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ap-pop-note' }, t('filter.subtitle')))
       }
 
-      // The single export entry point: export items + settings live in ⋯.
+      // local.5: the main surface is only a title + file list. Search, scope,
+      // grouping, filters and sorting live here, together with the existing
+      // export and actions, in one restrained popover.
       function renderMoreMenu() {
         const rows = []
+        const sessionScope = scope === 'session'
+        const sortOptions = [
+          { value: 'default', label: t('filter.sort.default') },
+          { value: 'time', label: t('filter.sort.time') },
+          { value: 'name', label: t('filter.sort.name') },
+        ]
+        const typeOptions = [
+          { value: 'all', label: t('filter.all'), count: sessionScope ? counts.all : undefined },
+          { value: 'deliverables', label: t('filter.deliverables'), count: sessionScope ? counts.deliverables : undefined },
+          { value: 'doc', label: t('filter.docs'), count: sessionScope ? counts.doc : undefined },
+          { value: 'image', label: t('filter.images'), count: sessionScope ? counts.image : undefined },
+          { value: 'file', label: t('filter.files'), count: sessionScope ? counts.file : undefined },
+        ]
+        const scopeOptions = [{ value: 'session', label: t('scope.session') }]
+        if (settings.crossSessionIndex === true) scopeOptions.push({ value: 'all', label: t('scope.all') })
+        const dimensionOptions = [
+          { value: 'turns', label: t('dimension.turns') },
+          { value: 'tasks', label: t('dimension.tasks') },
+          { value: 'runs', label: t('dimension.runs') },
+        ]
+        rows.push(h('div', { key: 'options-heading', className: 'ap-moremenu-label' }, t('filter.heading')))
+        rows.push(h('label', { key: 'options-search', className: 'ap-menu-search' },
+          h('span', { className: 'ap-menu-search-icon', 'aria-hidden': 'true' }, iconSearch(13)),
+          h('input', {
+            type: 'search', value: query,
+            placeholder: sessionScope ? t('search.placeholder') : t('all.search.placeholder'),
+            'aria-label': t('search.placeholder'),
+            onChange: function (event) { setQuery(event.target.value) },
+          })))
+        rows.push(h('div', { key: 'opt-scope', className: 'ap-moremenu-options' }, filterSegRow(t('scope.label'), scopeOptions, scope, function (value) {
+          setScope(value)
+          setExtraPages(0)
+        })))
+        if (sessionScope) rows.push(h('div', { key: 'opt-dimension', className: 'ap-moremenu-options' }, filterSegRow(t('dimension.label'), dimensionOptions, dimension, function (value) {
+          setUserDimension(value)
+          setExtraPages(0)
+        })))
+        rows.push(h('div', { key: 'opt-type', className: 'ap-moremenu-options' }, filterSegRow(t('filter.type'), typeOptions, filter, function (value) { setFilter(value) })))
+        if (sessionScope && settings.hideTurnsWithoutArtifacts === true) {
+          rows.push(filterToggleRow(t('filter.onlyArtifacts'), t('filter.onlyArtifacts.help'), true, function () {
+            setSettings({ hideTurnsWithoutArtifacts: false })
+          }))
+        }
+        if (sessionScope) rows.push(filterToggleRow(t('filter.showAllTurns'), t('filter.showAllTurns.help'), showAllTurns, function () {
+          setShowAllTurns(function (value) { return !value })
+        }))
+        if (sessionScope && prefs.hidden.length > 0) rows.push(filterToggleRow(t('filter.showHidden'), t('hidden.show', { count: prefs.hidden.length }), showHidden, function () {
+          setShowHidden(function (value) { return !value })
+        }))
+        rows.push(h('div', { key: 'opt-sort', className: 'ap-moremenu-options' }, filterSegRow(t('filter.sort'), sortOptions, sortMode, function (value) { setSortMode(value) })))
+        rows.push(h('button', {
+          key: 'clear-filters', type: 'button', className: 'ap-pop-row',
+          disabled: activeFilterCount === 0 && hiddenCount === 0,
+          onClick: function () {
+            if (hiddenCount > 0) clearAllHidden()
+            else clearFilters()
+            setSortMode('default')
+            setMoreOpen(false)
+          },
+        }, h('span', null, t('filter.clear'))))
         if (scope === 'session') {
+          rows.push(h('div', { key: 'export-divider', className: 'ap-pop-divider' }))
           const menu = exportMenuModel(t, {
             sessionLogDownload: props.capabilities ? props.capabilities.sessionLogDownload === true : false,
             markdown: markdownReady === true,
@@ -4946,22 +5270,57 @@ window.__ModuleLoader__.load({
             }, iconDownload(14), h('span', null, item.label)))
           }
           if (menu.degraded) rows.push(h('div', { key: 'degraded', className: 'ap-menu-note', 'data-warn': 'true' }, t('export.degraded')))
-          rows.push(h('div', { key: 'divider', className: 'ap-pop-divider' }))
         }
+        rows.push(h('div', { key: 'page-divider', className: 'ap-pop-divider' }))
+        rows.push(h('div', { key: 'page-label', className: 'ap-moremenu-label' }, t('sidebar.menu')))
         rows.push(h('button', {
           key: 'settings', type: 'button', className: 'ap-menu-item', role: 'menuitem',
           'data-more-action': 'settings',
           onClick: function () { setMoreOpen(false); openSettingsDrawer() },
         }, iconSettings(14), h('span', null, t('more.settings'))))
-        return h('div', { className: 'ap-moremenu-panel', role: 'menu' }, rows)
+        const collapsing = sidebarState.expanded === true && sidebarState.artifactsActive === true
+        rows.push(h('button', {
+          key: 'sidebar-open', type: 'button', className: 'ap-menu-item', role: 'menuitem',
+          'data-more-action': collapsing ? 'collapse-sidebar' : 'open-sidebar',
+          onClick: function () {
+            setMoreOpen(false)
+            if (collapsing) collapseSidebarTab()
+            else openSidebarTab()
+          },
+        }, iconSidebar(14), h('span', null, collapsing ? t('sidebar.collapse') : t('sidebar.open'))))
+        if (props.sidebarActions) {
+          rows.push(h('button', {
+            key: 'sidebar-float', type: 'button', className: 'ap-menu-item', role: 'menuitem',
+            'data-more-action': 'float',
+            onClick: function () { runSidebarAction('float') },
+          }, iconSidebar(14), h('span', null, t('sidebar.float'))))
+          rows.push(h('button', {
+            key: 'sidebar-fullscreen', type: 'button', className: 'ap-menu-item', role: 'menuitem',
+            'data-more-action': 'fullscreen',
+            onClick: function () { runSidebarAction('fullscreen') },
+          }, iconExpand(14), h('span', null, t('sidebar.fullscreen'))))
+          rows.push(h('button', {
+            key: 'sidebar-split', type: 'button', className: 'ap-menu-item', role: 'menuitem',
+            'data-more-action': 'split',
+            onClick: function () { runSidebarAction('split') },
+          }, iconSplit(14), h('span', null, t('sidebar.split'))))
+        }
+        return h('div', { className: 'ap-moremenu-panel', role: 'dialog', 'aria-label': t('filter.heading') }, rows)
       }
       const layout = props.layout === 'two-column' || props.layout === 'split' ? props.layout : (compact ? 'single' : 'page')
       // The first-run card only appears while the panel has something to show
       // (not during the skeleton or an error), once per machine.
       const onboardingVisible = onboarded !== true && scope === 'session' && data.status !== 'loading' && data.status !== 'error'
-      const rootStyle = Object.assign({ fontSize: 'calc(' + settings.fontScale + ' * 1em)' }, densityVariables(settings.density), themeVariables(settings))
+      // The old default (1.5x on top of the host's already-large type) made
+      // this side panel read like a zoomed page. Compact is its own dense
+      // surface: keep the user's relative size preference, but cap its floor
+      // and scale factor so 1.0x-1.5x stay in the 13-14px control range.
+      const effectiveScale = compact
+        ? Math.max(0.82, settings.fontScale * 0.56)
+        : Math.max(0.9, settings.fontScale * 0.72)
+      const rootStyle = Object.assign({ fontSize: 'calc(' + Math.round(effectiveScale * 1000) / 1000 + ' * 1em)' }, densityVariables(settings.density), themeVariables(settings))
       return h('div', {
-        className: (compact ? 'ap-page ap-page-sidebar' : 'ap-page') + ' ap-layout-' + layout,
+        className: (compact ? 'ap-page ap-page-sidebar' : 'ap-page') + ' ap-page-simple ap-layout-' + layout,
         'data-layout': layout,
         ref: props.rootRef,
         style: rootStyle,
@@ -4992,17 +5351,7 @@ window.__ModuleLoader__.load({
                       onRestore: restoreHiddenTurn,
                       onClear: clearAllHidden,
                     }) : null) : null),
-                compact && props.sidebarActions ? h('div', { className: 'ap-tabmenu' },
-                  h('button', {
-                    type: 'button', className: 'ap-iconbtn',
-                    'aria-haspopup': 'menu', 'aria-expanded': menuOpen ? 'true' : 'false',
-                    title: t('sidebar.menu'), 'aria-label': t('sidebar.menu'),
-                    onClick: function () { setMenuOpen(function (value) { return !value }) },
-                  }, iconMore(16)),
-                  menuOpen ? h('div', { className: 'ap-tabmenu-panel', role: 'menu', ref: titleMenuRef },
-                    h('button', { type: 'button', className: 'ap-tabmenu-item', role: 'menuitem', onClick: function () { runSidebarAction('float') } }, iconSidebar(14), h('span', null, t('sidebar.float'))),
-                    h('button', { type: 'button', className: 'ap-tabmenu-item', role: 'menuitem', onClick: function () { runSidebarAction('fullscreen') } }, iconExpand(14), h('span', null, t('sidebar.fullscreen'))),
-                    h('button', { type: 'button', className: 'ap-tabmenu-item', role: 'menuitem', onClick: function () { runSidebarAction('split') } }, iconSplit(14), h('span', null, t('sidebar.split')))) : null) : null)),
+                )),
             h('div', { className: 'ap-toolbar' },
               // identity: what am I looking at
               h('div', { className: 'ap-toolbar-zone ap-toolbar-identity' },
@@ -5013,11 +5362,6 @@ window.__ModuleLoader__.load({
                   dimensionButton('turns'), dimensionButton('tasks'), dimensionButton('runs')) : null),
               // filter: what content is shown + search + the merged filter popover
               h('div', { className: 'ap-toolbar-zone ap-toolbar-filter' },
-                h('div', { className: 'ap-seg', role: 'group', 'aria-label': t('title') },
-                  segButton('all', t('filter.all'), scope === 'session' ? counts.all : undefined),
-                  segButton('doc', t('filter.docs'), scope === 'session' ? counts.doc : undefined),
-                  segButton('image', t('filter.images'), scope === 'session' ? counts.image : undefined),
-                  segButton('file', t('filter.files'), scope === 'session' ? counts.file : undefined)),
                 h('label', { className: 'ap-search' },
                   h('span', { className: 'ap-search-icon' }, iconSearch(14)),
                   h('input', {
@@ -5035,9 +5379,11 @@ window.__ModuleLoader__.load({
                     title: t('filter.open'),
                     onClick: toggleFilterPopover,
                   }, iconFilter(14), compact ? null : h('span', null, t('filter.open')),
-                    activeFilterCount > 0 ? h('span', { className: 'ap-seg-count' }, String(activeFilterCount)) : h('span', { className: 'ap-filter-caret', 'aria-hidden': 'true' }, '▾')),
+                    activeFilterCount > 0 ? h('span', { className: 'ap-seg-count' }, String(activeFilterCount)) : null,
+                    h('span', { className: 'ap-filter-caret', 'aria-hidden': 'true' }, '▾')),
                   filterOpen ? renderFilterPopover() : null)),
-              // actions: refresh / settings / sidebar / export-and-more
+              // actions: refresh stays on the toolbar; settings, sidebar and
+              // export/more are consolidated under the single ⋯ menu.
               h('div', { className: 'ap-toolbar-zone ap-toolbar-actions' },
                 h('button', {
                   type: 'button', className: 'ap-btn', disabled: scope === 'all' ? allIndex.status === 'loading' : refreshing,
@@ -5045,22 +5391,6 @@ window.__ModuleLoader__.load({
                   'aria-label': t('refresh'),
                   onClick: function () { setRefreshKey(function (value) { return value + 1 }) },
                 }, iconRefresh(14, scope === 'all' ? allIndex.status === 'loading' : refreshing), compact ? null : h('span', null, t('refresh'))),
-                h('button', {
-                  type: 'button', className: 'ap-btn',
-                  title: t('settings.open'), 'aria-label': t('settings.open'), 'data-settings-open': 'true',
-                  onClick: openSettingsDrawer,
-                }, iconSettings(14), compact ? null : h('span', null, t('settings.open'))),
-                compact ? null : (function () {
-                  const collapsing = sidebarState.expanded === true && sidebarState.artifactsActive === true
-                  return h('button', {
-                    type: 'button', className: 'ap-btn',
-                    'data-sidebar-state': collapsing ? 'collapse' : 'open',
-                    'aria-pressed': collapsing ? 'true' : 'false',
-                    title: collapsing ? t('sidebar.collapseHint') : t('sidebar.open'),
-                    'aria-label': collapsing ? t('sidebar.collapse') : t('sidebar.open'),
-                    onClick: collapsing ? collapseSidebarTab : openSidebarTab,
-                  }, iconSidebar(14), h('span', null, collapsing ? t('sidebar.collapse') : t('sidebar.open')))
-                })(),
                 h('div', { className: 'ap-moremenu', ref: moreRef },
                   h('button', {
                     type: 'button', className: 'ap-btn',
@@ -5104,7 +5434,6 @@ window.__ModuleLoader__.load({
               content)),
         filterOpen ? h('div', { className: 'ap-menu-backdrop-card', onClick: function () { setFilterOpen(false) } }) : null,
         explainOpen ? h('div', { className: 'ap-menu-backdrop-card', onClick: function () { setExplainOpen(false) } }) : null,
-        menuOpen && compact ? h('div', { className: 'ap-menu-backdrop', onClick: function () { setMenuOpen(false) } }) : null,
         cardMenu !== null ? h('div', { className: 'ap-menu-backdrop-card', onClick: function () { setCardMenu(null) } }) : null,
         moreOpen ? h('div', { className: 'ap-menu-backdrop-card', onClick: function () { setMoreOpen(false) } }) : null,
         settingsOpen ? h('div', {
@@ -5123,7 +5452,7 @@ window.__ModuleLoader__.load({
             title: t('gallery.close'), 'aria-label': t('gallery.close'),
             onClick: closeSettingsDrawer,
           }, iconClose(14))),
-        h('div', { className: 'ap-drawer-body' }, h(SettingsPage, { t: t, embedded: true })))) : null,
+        h('div', { className: 'ap-drawer-body' }, h(SettingsPage, { t: t, embedded: true, compact: true })))) : null,
         lightbox !== null && galleryList.length > 0 ? h(GalleryLightbox, {
           t: t,
           items: galleryList,
@@ -5589,7 +5918,12 @@ window.__ModuleLoader__.load({
         return { value: value, label: formatScale(value) }
       })
       const hostPx = useHostFontPixels()
-      const actualPx = Math.round(hostPx * settings.fontScale)
+      // The embedded drawer lives inside the compact .ap-page, whose base
+      // size is scaled separately. Report the size users actually see there
+      // instead of the old 16px * 1.5 = 24px figure.
+      const compactSurface = props.compact === true
+      const shownScale = compactSurface ? Math.max(0.82, settings.fontScale * 0.56) : settings.fontScale
+      const actualPx = Math.round(hostPx * shownScale)
       const densityOptions = [
         { value: 'compact', label: t('settings.density.compact') },
         { value: 'standard', label: t('settings.density.standard') },
@@ -5662,7 +5996,7 @@ window.__ModuleLoader__.load({
               label: t('settings.density.label'), options: densityOptions, value: settings.density,
               onChange: function (value) { update({ density: value }) },
             })),
-          h('div', { className: 'ap-settings-preview', style: { fontSize: settings.fontScale + 'em' } },
+          h('div', { className: 'ap-settings-preview', style: { fontSize: compactSurface ? actualPx + 'px' : settings.fontScale + 'em' } },
             h('span', null, t('settings.fontSize.preview') + ' · ' + formatScale(settings.fontScale))),
           h('div', { className: 'ap-settings-subtitle' }, t('settings.section.theme')),
           h('div', { className: 'ap-settings-help' }, t('settings.theme.help')),
@@ -5843,9 +6177,10 @@ window.__ModuleLoader__.load({
 
     const plugin = {
       // Minimal set: every `ctx.<service>.<member>` path the client touches.
-      // `remote.workspaceFiles` backs the cross-session index reader; without
-      // it Cordis throws on property access instead of returning undefined.
-      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'remote', 'remote.session', 'remote.workspaceFiles', 'sidebarRight', 'sidebarRightTabs'],
+      // `remote.workspaceFiles` backs the cross-session index reader and
+      // `remote.desktopFiles` backs native reveal/open; without their injection
+      // Cordis throws on property access instead of returning undefined.
+      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'remote', 'remote.session', 'remote.workspaceFiles', 'remote.desktopFiles', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
         ctx.effect(function () { return ctx.locale.register(NS, { zh: zh, en: en }) }, 'artifacts-panel: dictionaries')
         const t = ctx.locale.bind(NS)
@@ -5873,7 +6208,6 @@ window.__ModuleLoader__.load({
           const fileActions = safeService('fileActions')
           const tabs = safeService('sidebarRightTabs')
           const log = safeService('sessionLogDownload')
-          const sessionRemote = ctx.remote && ctx.remote.session ? ctx.remote.session : undefined
           let changesReview = false
           try {
             changesReview = Boolean(tabs && typeof tabs.get === 'function' && tabs.get('changes-review'))
@@ -5883,7 +6217,7 @@ window.__ModuleLoader__.load({
           return {
             fileActions: Boolean(fileActions && typeof fileActions.save === 'function'),
             saveAs: Boolean(fileActions && fileActions.canSaveAs === true && typeof fileActions.save === 'function'),
-            workspacePath: Boolean(sessionRemote && typeof sessionRemote.canOpenWorkspacePath === 'function' && typeof sessionRemote.openWorkspacePath === 'function'),
+            workspacePath: Boolean(workspacePathRemote(ctx)),
             changesReview: changesReview,
             sessionLogDownload: Boolean(log && typeof log.download === 'function'),
           }
@@ -5996,14 +6330,7 @@ window.__ModuleLoader__.load({
             // through its own route.
             capabilities: featureCaps(),
             probeWorkspacePath: function () {
-              const remote = ctx.remote && ctx.remote.session ? ctx.remote.session : undefined
-              if (!remote || typeof remote.canOpenWorkspacePath !== 'function') return Promise.resolve(false)
-              return Promise.resolve(remote.canOpenWorkspacePath()).then(function (result) {
-                if (result === true) return true
-                if (!result) return false
-                if (result.ok === true) return result.value === true
-                return false
-              }, function () { return false })
+              return probeWorkspacePathCapability(ctx)
             },
             probeMarkdown: function (signal) {
               return Promise.resolve()
@@ -6061,14 +6388,8 @@ window.__ModuleLoader__.load({
               }
             },
             openPath: function (path, action) {
-              const remote = ctx.remote && ctx.remote.session ? ctx.remote.session : undefined
-              if (!remote || typeof remote.openWorkspacePath !== 'function') return Promise.reject(new Error('UNAVAILABLE'))
               const target = resolveAgainst(cwdOf(sessionId), path)
-              const request = action === 'reveal' ? { path: target, action: 'reveal' } : { path: target }
-              return Promise.resolve(remote.openWorkspacePath(request)).then(function (result) {
-                if (result && (result.ok === true || result.opened === true || result.value)) return true
-                throw new Error('FAILED')
-              })
+              return openWorkspacePathCapability(ctx, target, action)
             },
             downloadArtifact: function (file, mode) {
               const path = file.path
@@ -6240,13 +6561,12 @@ window.__ModuleLoader__.load({
                     return false
                   }
                 },
-                // Auto-open entry: only acts while the column is collapsed so a
-                // tab the user already opened is never replaced.
+                // Reveal focuses the existing artifacts tab (or opens it), even
+                // when another right-sidebar page is currently expanded.
                 ensureArtifactsSidebar: function () {
                   try {
                     const right = ctx.sidebarRight
                     if (!right || typeof right.openTab !== 'function') return false
-                    if (typeof right.isExpanded === 'function' && right.isExpanded() === true) return false
                     right.openTab(SIDEBAR_KIND, { revealIfOpened: true })
                     return true
                   } catch (error) {
@@ -6311,6 +6631,8 @@ window.__ModuleLoader__.load({
           ACCENT_CHOICES: ACCENT_CHOICES,
           THEME_MODES: THEME_MODES,
           resolveDimension: resolveDimension,
+          isDeliverableFile: isDeliverableFile,
+          DELIVERABLE_EXT: DELIVERABLE_EXT,
           buildAllSessionTree: buildAllSessionTree,
           normalizeIndexPayload: normalizeIndexPayload,
           parseSessionIndexPayload: parseSessionIndexPayload,
@@ -6328,6 +6650,8 @@ window.__ModuleLoader__.load({
           markdownInline: markdownInline,
           renderMarkdownHtml: renderMarkdownHtml,
           sortFiles: sortFiles,
+          flattenArtifactRows: flattenArtifactRows,
+          flattenArtifactGroups: flattenArtifactGroups,
           compareFilesByMode: compareFilesByMode,
           SORT_MODES: SORT_MODES,
           EmptyNew: EmptyNew,
@@ -6346,6 +6670,9 @@ window.__ModuleLoader__.load({
           sessionMarkdownRoute: sessionMarkdownRoute,
           manifestText: manifestText,
           artifactMenuModel: artifactMenuModel,
+          workspacePathRemote: workspacePathRemote,
+          probeWorkspacePathCapability: probeWorkspacePathCapability,
+          openWorkspacePathCapability: openWorkspacePathCapability,
           exportMenuModel: exportMenuModel,
           galleryItems: galleryItems,
           ImageGallery: ImageGallery,

@@ -12,7 +12,9 @@ import {
   INDEX_ROUTE_REBUILD,
   apply,
   createArtifactIndexer,
+  createEmptyState,
   createIndexRouteHandler,
+  foldArtifactState,
   registerIndexRoutes,
   resolveDefaultIndexDir,
   resolveIndexDir,
@@ -885,4 +887,29 @@ test('default index caps retain 650+ sessions, long rows, and large indexes', { 
   assert.equal(reloaded.sessions['sess-heavy'].c, heavyCount)
   assert.deepEqual(restartLogs.entries.filter((entry) => entry.level === 'warn' || entry.level === 'error'), [])
   assert.equal(restartLogs.entries.some((entry) => /quarantin|removed orphan/i.test(entry.text)), false)
+})
+
+test('presented Office documents, archives and executables are indexed as deliverable files', () => {
+  const files = [
+    { path: 'C:/fixture/deliverables/report.docx', size: 101 },
+    { path: 'C:/fixture/deliverables/table.xlsx', size: 202 },
+    { path: 'C:/fixture/deliverables/slides.pptx', size: 303 },
+    { path: 'C:\\fixture\\deliverables\\bundle.zip', size: 404 },
+    { path: 'C:/fixture/deliverables/tool.exe', size: 505 },
+    { path: 'C:/fixture/deliverables/notes.md', size: 606 },
+  ]
+  const state = foldArtifactState(createEmptyState('C:/fixture'), {
+    type: 'deliverables/presented',
+    time: 1700000000000,
+    data: { turn: 2, files },
+  })
+  assert.equal(state.rows.length, files.length)
+  assert.equal(state.updatedAt, 1700000000000)
+  for (const row of state.rows) {
+    assert.equal(row.turn, 2)
+    assert.equal(row.source, 'presented')
+    assert.equal(row.kind, row.path.endsWith('.md') ? 'doc' : 'file')
+    assert.ok(files.some((file) => row.path.endsWith(path.basename(file.path)) && row.size === file.size))
+  }
+  assert.equal(new Set(state.rows.map((row) => path.basename(row.path))).size, files.length)
 })
