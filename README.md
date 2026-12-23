@@ -2,11 +2,11 @@
 
 ![产物面板](icon.svg)
 
-> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.2）**
+> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.3）**
 >
 > 本仓库由 `xiaoyi-suncold` 维护，fork 自 [mingweima/dsh-artifacts-panel](https://github.com/mingweima/dsh-artifacts-panel) 的 `v0.2.1`（commit `098607c9a2e92e67991e2f0f08e0317ac0022e4f`）。上游作者 Mingwei Ma，原项目采用 MIT 许可证；原始 `LICENSE` 与版权声明保留不变，修改说明见 [NOTICE](NOTICE) 和 [CHANGELOG.md](CHANGELOG.md)。
 >
-> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限，变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限；`0.2.1-local.3` 增加持久索引目录回退与显式 `indexDir` 配置。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. This independent fork targets DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`; MIT licensed.
 
@@ -95,6 +95,9 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 | --- | --- | --- |
 | `promptGuidance` | `true` | 是否注入下方那段约 80 字的产物引导 |
 | `crossSessionIndex` | `true` | 是否维护跨会话索引（关闭后「全部会话」不可用，「本会话」不受影响） |
+| `indexDir` | `""` | 显式索引目录，必须是绝对路径，且应是**本插件专用目录**：插件会写入或覆盖其中的 `index.json`，并删除 `sessions/` 下未被当前索引引用的 `*.json`。解析优先级为 `DSH_HOME` → `indexDir` → `~/.dsh/artifacts-panel/index`，无效值会被忽略。未带插件归属标记的非空外来目录（或未标记且 `index.json` 校验失败的目录）会被拒绝，插件降级为内存模式且不改动其中文件 |
+
+归属标记 `.artifacts-panel-index` 是明文的显式归属声明，只用于防误认，不防伪造；内容未知或损坏的标记同样会被拒绝。若旧目录缺失或损坏 `index.json`，即使 `sessions/` 里存有合法旧分片也会被保守拒绝且不改文件；需先移走原目录，再重启让插件重建索引。被拒绝的外来目录不会通过索引路由暴露任何文件（`GET /artifacts-panel/...` 返回 `404 ARTIFACTS_INDEX_MISSING`）。本插件拥有的目录若仅因后续写入失败降级为内存 `projection`，路由仍以 `200` 返回内存索引（含 `mode: "projection"`）供界面显示降级提示；已加载行来自内存，重启后尚未加载但被当前内存索引引用的自有分片允许只读回退，未被当前索引引用的分片（无论是否存在于磁盘）一律不读取。
 
 ## 会写入系统提示词（请先读这一条）
 
@@ -103,7 +106,7 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 ## 数据与隐私
 
 - **只读 DSH 自己的会话**：Host 通过 `sessionPersistence` 读取会话事件，不读取、不索引其他 agent 的数据，也不直接打开 `$DSH_HOME` 下的文件。
-- **索引只存引用**：会话 id、文件路径、轮次、来源（`presented` / `produced`）、类型（`doc` / `image` / `file`），可选大小与 sha；不保存回复正文、描述或文件内容。索引位于 `$DSH_HOME/artifacts-panel/index/`（`DSH_HOME` 缺失时回退到系统临时目录）。
+- **索引只存引用**：会话 id、文件路径、轮次、来源（`presented` / `produced`）、类型（`doc` / `image` / `file`），可选大小与 sha；不保存回复正文、描述或文件内容。索引目录按 `$DSH_HOME/artifacts-panel/index/` → 宿主配置的绝对 `indexDir` → `~/.dsh/artifacts-panel/index/` 解析，不再写入系统临时目录。
 - **自动跳过噪音路径**：临时目录、隐藏文件、`node_modules`、`.git`、`*.log` 与索引自身目录。
 
 ## 已知限制
@@ -132,7 +135,7 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
   dsh plugin --profile <profile> remove dsh-artifacts-panel
   ```
 
-卸载后重启 DSH。索引数据在 `$DSH_HOME/artifacts-panel/index/`，可手动删除（插件目录下的旧 `.index/` 只做一次性复制迁移，可自行清理）。
+卸载后重启 DSH。按实际生效位置清理索引：默认在 `$DSH_HOME/artifacts-panel/index/`；没有有效 `DSH_HOME` 时在 `~/.dsh/artifacts-panel/index/`；宿主配置了绝对 `indexDir` 时就是该目录。确认后手动删除该目录即可重置（插件目录下的旧 `.index/` 只做一次性复制迁移，可自行清理）。插件只为自己的目录写入归属标记 `.artifacts-panel-index`，不会清理其他目录。
 
 ## License 与致谢
 

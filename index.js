@@ -15,8 +15,9 @@
  *   source, kind and optionally size/sha. No reply text, no description, no
  *   file content is ever stored.
  * - Session logs only arrive through the persistence service; the index itself
- *   lives under `$DSH_HOME/artifacts-panel/index` (or an OS temp directory when
- *   `DSH_HOME` is not set), never inside the installed package directory.
+ *   lives under `$DSH_HOME/artifacts-panel/index`, an explicit plugin `indexDir`,
+ *   or `~/.dsh/artifacts-panel/index`, never an OS temp directory and never
+ *   inside the installed package directory.
  */
 import z from '@deepseek-ai/schemastery'
 import { promises as fs } from 'node:fs'
@@ -45,24 +46,40 @@ export const INDEX_ROUTE_REBUILD = INDEX_ROUTE_PREFIX + '/rebuild'
 const MAX_ROUTE_BYTES = Infinity
 
 /**
- * Resolve the profile-scoped index directory. `DSH_HOME` is the Host's own
- * profile root; when it is missing we fall back to an OS temp directory so a
- * read-only install never tries to write inside the package. The caller logs
- * which branch was taken.
+ * Resolve the profile-scoped index directory, in order:
+ * 1. an absolute `env.DSH_HOME` (the Host's own profile root);
+ * 2. an absolute explicit plugin `indexDir` configuration;
+ * 3. `~/.dsh/artifacts-panel/index`.
+ *
+ * The last fallback deliberately stays in the user's DSH home instead of an OS
+ * temp directory: desktop Hosts started without `DSH_HOME` still share the
+ * durable profile data, and temp cleaners cannot remove the live index.
  */
-export function resolveDefaultIndexDir(env = process.env) {
+export function resolveIndexDir(env = process.env, configuredDir = '', homeDir = os.homedir()) {
   const raw = env && typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
   if (raw !== '' && path.isAbsolute(raw)) return path.join(raw, 'artifacts-panel', 'index')
-  return path.join(os.tmpdir(), 'dsh-artifacts-panel', 'index')
+  const configured = typeof configuredDir === 'string' ? configuredDir.trim() : ''
+  if (configured !== '' && path.isAbsolute(configured)) return path.resolve(configured)
+  return path.join(homeDir, '.dsh', 'artifacts-panel', 'index')
+}
+
+/** Resolve the default (no explicit plugin configuration) index directory. */
+export function resolveDefaultIndexDir(env = process.env) {
+  return resolveIndexDir(env)
 }
 
 /** Computed once at load; exported for diagnostics and tests. */
 export const DEFAULT_INDEX_DIR = resolveDefaultIndexDir()
 
-/** Plugin config. */
+/**
+ * Plugin config. An absolute `indexDir` is a plugin-owned directory: the plugin
+ * writes index.json and sessions/*.json there and may remove orphan session
+ * shards. Unowned non-empty directories are refused and run in memory instead.
+ */
 export const Config = z.object({
   promptGuidance: z.boolean().default(true),
   crossSessionIndex: z.boolean().default(true),
+  indexDir: z.string().default(''),
 })
 
 //#region constants
@@ -88,6 +105,8 @@ const SHA_PATTERN = /^[a-f0-9]{64}$/i
 const MODES = new Set(['persistent', 'projection'])
 const SOURCES = new Set(['presented', 'produced'])
 const KINDS = new Set(['doc', 'image', 'file'])
+const INDEX_MARKER_FILE = '.artifacts-panel-index'
+const INDEX_MARKER_TOKEN = 'dsh-artifacts-panel index v1\n'
 //#endregion
 
 //#region small pure helpers
@@ -589,6 +608,7 @@ export function createArtifactIndexer(ctx, options = {}) {
   let projectionHandle = null
   let backfillPromise = null
   let loggedProjectionFailure = false
+  let ownsDirectory = false
 
   function log(level, message, error) {
     const method = logger && typeof logger[level] === 'function' ? logger[level].bind(logger) : null
@@ -614,6 +634,48 @@ export function createArtifactIndexer(ctx, options = {}) {
 
   async function probeWritable() {
     try {
+      await fs.mkdir(indexDir, { recursive: true })
+      const entries = await fs.readdir(indexDir, { withFileTypes: true })
+      const names = entries.map(function (entry) { return entry.name })
+      if (names.includes(INDEX_MARKER_FILE)) {
+        const marker = await fs.readFile(path.join(indexDir, INDEX_MARKER_FILE), 'utf8')
+        if (marker.trim() !== INDEX_MARKER_TOKEN.trim()) {
+          log('warn', 'refusing index directory with an unrecognized ownership marker: ' + indexDir + '; falling back to in-memory mode')
+          return false
+        }
+        ownsDirectory = true
+      } else if (names.includes('index.json')) {
+        // An unmarked directory with a valid artifacts-panel index is a legacy
+        // destination (for example one copied from the old profile location).
+        try {
+          validateIndexDocument(JSON.parse(await fs.readFile(indexPath, 'utf8')))
+        } catch (error) {
+          log('warn', 'refusing unowned index directory ' + indexDir + ': index.json is not a valid artifacts-panel index; nothing was modified', error)
+          return false
+        }
+        await writeAtomic(path.join(indexDir, INDEX_MARKER_FILE), INDEX_MARKER_TOKEN)
+        ownsDirectory = true
+      } else {
+        const unexpected = entries.filter(function (entry) { return entry.name !== 'sessions' })
+        if (unexpected.length > 0) {
+          log('warn', 'refusing unowned non-empty index directory ' + indexDir + ' (found ' + unexpected.map(function (entry) { return entry.name }).join(', ') + '); falling back to in-memory mode')
+          return false
+        }
+        if (names.includes('sessions')) {
+          const sessionsStat = await fs.lstat(sessionsDir)
+          if (!sessionsStat.isDirectory()) {
+            log('warn', 'refusing unowned index directory ' + indexDir + ': sessions is not a directory; falling back to in-memory mode')
+            return false
+          }
+          const children = await fs.readdir(sessionsDir)
+          if (children.length > 0) {
+            log('warn', 'refusing unowned index directory ' + indexDir + ': sessions contains files not owned by artifacts-panel; falling back to in-memory mode')
+            return false
+          }
+        }
+        await writeAtomic(path.join(indexDir, INDEX_MARKER_FILE), INDEX_MARKER_TOKEN)
+        ownsDirectory = true
+      }
       await fs.mkdir(sessionsDir, { recursive: true })
       const probe = path.join(indexDir, '.probe-' + process.pid + '-' + Math.random().toString(36).slice(2, 8))
       await fs.writeFile(probe, 'ok', 'utf8')
@@ -1090,7 +1152,10 @@ export function createArtifactIndexer(ctx, options = {}) {
         log('info', 'legacy index migration skipped: ' + String(migration.reason))
       }
     }
-    await loadIndex()
+    // Only read or quarantine files inside a directory this plugin owns (or a
+    // legacy directory that passed validation above). A refused directory is
+    // left untouched, including its index.json and sessions/*.json.
+    if (writable) await loadIndex()
     if (!writable) {
       doc.mode = 'projection'
       log('warn', 'artifact index runs in memory only; the UI will show the persistence fallback')
@@ -1100,12 +1165,12 @@ export function createArtifactIndexer(ctx, options = {}) {
     if (doc.sessions && Object.keys(doc.sessions).length > 0) {
       evictOldSessions(maxSessions)
     }
-    await removeOrphanSessionFiles()
+    if (writable) await removeOrphanSessionFiles()
     await registerProjection()
     ready = true
     replayPending()
-    // Backfill even in memory-only mode: the panel can still serve the freshly
-    // folded index through the route while persistence is degraded.
+    // Backfill even in memory-only mode: an owned directory that later lost
+    // writability can still serve its freshly folded in-memory projection.
     if (autoBackfill) {
       backfillTimer = setTimeout(function () {
         backfillTimer = null
@@ -1141,7 +1206,7 @@ export function createArtifactIndexer(ctx, options = {}) {
 
   /** Serialized live index document for the HTTP route; null before start() finishes. */
   function readIndexText() {
-    if (!ready) return null
+    if (!ready || !ownsDirectory) return null
     refreshTotals()
     const totals = doc.totals || { sessions: 0, files: 0 }
     return {
@@ -1152,7 +1217,7 @@ export function createArtifactIndexer(ctx, options = {}) {
 
   /** Serialized rows for one session, or null when the rows are not loaded yet. */
   function readSessionText(sid) {
-    if (!ready || !isSafeSessionId(sid)) return null
+    if (!ready || !ownsDirectory || !isSafeSessionId(sid)) return null
     const rows = rowsBySid.get(sid)
     if (!rows) return null
     const meta = doc.sessions[sid]
@@ -1164,6 +1229,24 @@ export function createArtifactIndexer(ctx, options = {}) {
 
   function getIndexDir() {
     return indexDir
+  }
+
+  /** True only while this process owns the directory and writes are healthy. */
+  function canReadDisk() {
+    return ownsDirectory && writable
+  }
+
+  /**
+   * A restarted index lists sessions whose rows are not loaded until they
+   * change. Read-only access to such a shard needs only plugin ownership and
+   * a reference from the current in-memory index; writability is irrelevant.
+   */
+  function canReadOwnedShard(sid) {
+    return ownsDirectory &&
+      isSafeSessionId(sid) &&
+      doc.sessions !== null &&
+      typeof doc.sessions === 'object' &&
+      Object.prototype.hasOwnProperty.call(doc.sessions, sid)
   }
 
   function dispose() {
@@ -1190,6 +1273,8 @@ export function createArtifactIndexer(ctx, options = {}) {
     readIndexText,
     readSessionText,
     getIndexDir,
+    canReadDisk,
+    canReadOwnedShard,
     /** Test/diagnostics only. */
     inspect() {
       return {
@@ -1198,6 +1283,7 @@ export function createArtifactIndexer(ctx, options = {}) {
         writable,
         mode: doc.mode,
         indexDir,
+        ownsDirectory,
         document: doc,
         rowsBySid,
         dirty: Array.from(dirty),
@@ -1308,7 +1394,7 @@ export function createIndexRouteHandler(ctx, indexer) {
           return
         }
         let result = indexer.readSessionText(sid)
-        if (!result) {
+        if (!result && typeof indexer.canReadOwnedShard === 'function' && indexer.canReadOwnedShard(sid)) {
           const filePath = path.join(indexer.getIndexDir(), 'sessions', sid + '.json')
           result = await readIndexFileText(filePath).catch(function (error) {
             if (error && error.code === 'ENOENT') return null
@@ -1388,7 +1474,8 @@ export function apply(ctx, config) {
   if (!indexEnabled) return
   let indexer = null
   try {
-    indexer = createArtifactIndexer(ctx)
+    const configuredIndexDir = config && typeof config.indexDir === 'string' ? config.indexDir : ''
+    indexer = createArtifactIndexer(ctx, { indexDir: resolveIndexDir(process.env, configuredIndexDir) })
     ctx.effect(() => () => {
       if (indexer) indexer.dispose()
     }, 'artifacts-panel: cross-session index lifetime')

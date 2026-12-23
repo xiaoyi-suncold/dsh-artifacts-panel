@@ -315,7 +315,7 @@ window.__ModuleLoader__.load({
       'settings.indexLast': '最近回填',
       'settings.indexLastValue': '{time} · {sessions} 个会话 / {files} 条引用',
       'settings.indexNever': '尚未建立（DSH 下次启动后生成）',
-      'settings.indexCleanup': '卸载/清理：索引位于 $DSH_HOME/artifacts-panel/index（DSH_HOME 缺失时在系统临时目录），删除该目录即可重置；旧版插件目录下的 .index/ 只做一次性复制迁移，可手动删除。DSH 投影缓存里可能残留 artifactIndex 检查点，插件不会读写该缓存，缓存重建后自然失效。',
+      'settings.indexCleanup': '卸载/清理：当前生效的索引目录按 DSH_HOME/artifacts-panel/index → 宿主配置的绝对 indexDir → ~/.dsh/artifacts-panel/index 解析（DSH_HOME 缺失或无效时继续回退）；删除当前实际使用的目录即可重置。旧版插件目录下的 .index/ 只做一次性复制迁移，可手动删除。DSH 投影缓存里可能残留 artifactIndex 检查点，插件不会读写该缓存，缓存重建后自然失效。',
     })
     Object.assign(zh, {
       'action.more': '更多操作',
@@ -547,7 +547,7 @@ window.__ModuleLoader__.load({
       'settings.indexLast': 'Last backfill',
       'settings.indexLastValue': '{time} · {sessions} sessions / {files} references',
       'settings.indexNever': 'Not built yet (generated on the next DSH start)',
-      'settings.indexCleanup': 'Uninstall/cleanup: the index lives in $DSH_HOME/artifacts-panel/index (or an OS temp directory when DSH_HOME is missing); delete it to reset. The old in-package .index/ is copied once at startup and can be removed by hand. DSH’s projection cache may retain an artifactIndex checkpoint; the plugin never reads or writes that cache, and it lapses when the cache is rebuilt.',
+      'settings.indexCleanup': 'Uninstall/cleanup: the active index directory is resolved as DSH_HOME/artifacts-panel/index → the host-configured absolute indexDir → ~/.dsh/artifacts-panel/index (falling through when DSH_HOME is missing or invalid); delete that active directory to reset. The old in-package .index/ is copied once at startup and can be removed by hand. DSH’s projection cache may retain an artifactIndex checkpoint; the plugin never reads or writes that cache, and it lapses when the cache is rebuilt.',
     })
     Object.assign(en, {
       'action.more': 'More actions',

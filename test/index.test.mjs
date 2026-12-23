@@ -6,12 +6,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
+  Config,
   INDEX_ROUTE_INDEX,
   INDEX_ROUTE_PREFIX,
   INDEX_ROUTE_REBUILD,
+  apply,
   createArtifactIndexer,
   createIndexRouteHandler,
   registerIndexRoutes,
+  resolveDefaultIndexDir,
+  resolveIndexDir,
   validateIndexDocument,
 } from '../index.js'
 
@@ -46,6 +50,537 @@ function createLogger(entries = []) {
     logger: { debug: method('debug'), info: method('info'), warn: method('warn'), error: method('error') },
   }
 }
+
+test('index directory prefers DSH_HOME, then explicit indexDir, then ~/.dsh', () => {
+  const homeDir = path.join(os.tmpdir(), 'artifacts-panel-home')
+  const dshHome = path.join(os.tmpdir(), 'artifacts-panel-dsh-home')
+  const configuredDir = path.join(os.tmpdir(), 'artifacts-panel-configured')
+  const productionHome = path.join(os.homedir(), '.dsh', 'artifacts-panel', 'index')
+
+  assert.equal(
+    resolveIndexDir({ DSH_HOME: dshHome }, configuredDir, homeDir),
+    path.join(dshHome, 'artifacts-panel', 'index'),
+  )
+  assert.equal(
+    resolveIndexDir({ DSH_HOME: '  ' }, configuredDir, homeDir),
+    path.resolve(configuredDir),
+  )
+  assert.equal(
+    resolveIndexDir({ DSH_HOME: 'relative-home' }, configuredDir, homeDir),
+    path.resolve(configuredDir),
+  )
+  assert.equal(
+    resolveIndexDir({}, 'relative-index', homeDir),
+    path.join(homeDir, '.dsh', 'artifacts-panel', 'index'),
+  )
+  assert.equal(
+    resolveIndexDir({}, '', homeDir),
+    path.join(homeDir, '.dsh', 'artifacts-panel', 'index'),
+  )
+  assert.equal(
+    resolveDefaultIndexDir({ DSH_HOME: dshHome }),
+    path.join(dshHome, 'artifacts-panel', 'index'),
+  )
+  assert.equal(resolveIndexDir({}), productionHome)
+  assert.equal(resolveDefaultIndexDir({}), productionHome)
+  assert.equal(resolveIndexDir({ DSH_HOME: '  ' }, '   ', homeDir), path.join(homeDir, '.dsh', 'artifacts-panel', 'index'))
+  assert.equal(resolveIndexDir({ DSH_HOME: '  ' + dshHome + '  ' }, configuredDir, homeDir), path.join(dshHome, 'artifacts-panel', 'index'))
+  assert.equal(resolveIndexDir({}, '  ' + configuredDir + '  ', homeDir), path.resolve(configuredDir))
+  assert.equal('indexDir' in Config({}), true)
+  assert.equal(Config({ indexDir: configuredDir }).indexDir, configuredDir)
+  const validated = Config['~standard'].validate({ indexDir: configuredDir })
+  assert.equal(validated.value.indexDir, configuredDir)
+})
+
+test('apply resolves indexDir with whitespace and wires it into the indexer', async (t) => {
+  const savedDshHome = process.env.DSH_HOME
+  delete process.env.DSH_HOME
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-apply-'))
+  const configuredDir = path.join(root, 'explicit-index')
+  const { entries, logger } = createLogger()
+  const disposers = []
+  let routeRegistrations = 0
+  const routeCtx = {
+    logger,
+    get(name) {
+      if (name === 'webServer') return { register() { routeRegistrations += 1; return () => {} } }
+      if (name === 'connection') return {}
+      return undefined
+    },
+    effect(callback) {
+      const dispose = callback()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+  }
+  const ctx = {
+    logger,
+    get() { return undefined },
+    effect(callback) {
+      const dispose = callback()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+    inject(dependencies, callback) { callback(routeCtx) },
+  }
+  t.after(async () => {
+    for (const dispose of disposers.reverse()) {
+      try { dispose() } catch (error) { /* already disposed */ }
+    }
+    if (savedDshHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = savedDshHome
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  apply(ctx, { promptGuidance: false, crossSessionIndex: true, indexDir: '  ' + configuredDir + '  ' })
+  const resolvedDir = path.resolve(configuredDir)
+  assert.ok(entries.some((entry) => entry.text === '[artifacts-index] artifact index directory: ' + resolvedDir))
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    try {
+      await fs.access(path.join(resolvedDir, '.artifacts-panel-index'))
+      await fs.access(path.join(resolvedDir, 'sessions'))
+      break
+    } catch (error) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+  assert.equal(await fs.readFile(path.join(resolvedDir, '.artifacts-panel-index'), 'utf8'), 'dsh-artifacts-panel index v1\n')
+  assert.equal(routeRegistrations, 1)
+})
+
+test('unowned non-empty indexDir is refused and left untouched', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-foreign-'))
+  const indexDir = path.join(root, 'foreign')
+  const sessionsDir = path.join(indexDir, 'sessions')
+  await fs.mkdir(sessionsDir, { recursive: true })
+  const foreignIndex = '{"owner":"unrelated-tool","important":true}\n'
+  const foreignSession = '{"keep":"do not delete"}\n'
+  const foreignNote = 'notes\n'
+  await fs.writeFile(path.join(indexDir, 'index.json'), foreignIndex)
+  await fs.writeFile(path.join(sessionsDir, 'important.json'), foreignSession)
+  await fs.writeFile(path.join(indexDir, 'notes.txt'), foreignNote)
+  const { entries, logger } = createLogger()
+  const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, false)
+  assert.equal(indexer.inspect().mode, 'projection')
+  await indexer.rebuild()
+  assert.ok(entries.some((entry) => entry.level === 'warn' && entry.text.includes('refusing unowned index directory')))
+  assert.equal(await fs.readFile(path.join(indexDir, 'index.json'), 'utf8'), foreignIndex)
+  assert.equal(await fs.readFile(path.join(sessionsDir, 'important.json'), 'utf8'), foreignSession)
+  assert.equal(await fs.readFile(path.join(indexDir, 'notes.txt'), 'utf8'), foreignNote)
+  await assert.rejects(fs.access(path.join(indexDir, '.artifacts-panel-index')))
+})
+
+test('unmarked legacy directory with a valid v1 index is adopted', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-legacy-'))
+  const indexDir = path.join(root, 'index')
+  await fs.mkdir(path.join(indexDir, 'sessions'), { recursive: true })
+  const legacyText = JSON.stringify({
+    v: 1,
+    mode: 'persistent',
+    generatedAt: 1,
+    totals: { sessions: 0, files: 0, turns: 0 },
+    backfill: { running: false, done: 0, total: 0 },
+    sessions: {},
+  })
+  await fs.writeFile(path.join(indexDir, 'index.json'), legacyText)
+  const { logger } = createLogger()
+  const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, true)
+  assert.equal((await fs.readFile(path.join(indexDir, 'index.json'), 'utf8')), legacyText)
+  assert.equal(await fs.readFile(path.join(indexDir, '.artifacts-panel-index'), 'utf8'), 'dsh-artifacts-panel index v1\n')
+})
+
+async function assertIndexRouteMissing(ctx, indexer) {
+  const handler = createIndexRouteHandler(ctx, indexer)
+  for (const url of [INDEX_ROUTE_INDEX, INDEX_ROUTE_PREFIX + '/sessions/foreign-session.json']) {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url }, res)
+    await res.finished
+    assert.equal(res.statusCode, 404, url + ' must not be served from a refused directory')
+    assert.deepEqual(JSON.parse(res.body), { error: 'ARTIFACTS_INDEX_MISSING' })
+  }
+}
+
+test('unknown ownership markers and unmarked damaged indexes are refused without touching files', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-refuse-markers-'))
+  t.after(async () => {
+    await fs.rm(root, { recursive: true, force: true })
+  })
+  const cases = [
+    { name: 'unknown-marker', marker: 'some-other-tool v9\n', index: null },
+    { name: 'blank-marker', marker: ' \n', index: null },
+    { name: 'damaged-index', marker: null, index: '{"v":1,"mode":"persistent","owner":"foreign"}\n' },
+    { name: 'truncated-index', marker: null, index: '{"v":1,"sessions":{"x":' },
+  ]
+  for (const fixture of cases) {
+    const indexDir = path.join(root, fixture.name)
+    const sessionsDir = path.join(indexDir, 'sessions')
+    await fs.mkdir(sessionsDir, { recursive: true })
+    const foreignSession = '{"keep":"do not delete"}\n'
+    if (fixture.marker !== null) await fs.writeFile(path.join(indexDir, '.artifacts-panel-index'), fixture.marker)
+    if (fixture.index !== null) await fs.writeFile(path.join(indexDir, 'index.json'), fixture.index)
+    await fs.writeFile(path.join(sessionsDir, 'foreign-session.json'), foreignSession)
+    const { entries, logger } = createLogger()
+    const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+    const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+    await indexer.start()
+    assert.equal(indexer.inspect().writable, false, fixture.name)
+    assert.equal(indexer.inspect().mode, 'projection', fixture.name)
+    assert.equal(indexer.inspect().ownsDirectory, false, fixture.name)
+    assert.equal(indexer.canReadDisk(), false, fixture.name)
+    assert.equal(indexer.readIndexText(), null, fixture.name)
+    assert.equal(indexer.readSessionText('foreign-session'), null, fixture.name)
+    await assertIndexRouteMissing(ctx, indexer)
+    assert.ok(entries.some((entry) => entry.level === 'warn' && entry.text.includes('refusing')), fixture.name)
+    assert.equal(await fs.readFile(path.join(sessionsDir, 'foreign-session.json'), 'utf8'), foreignSession)
+    if (fixture.marker !== null) {
+      assert.equal(await fs.readFile(path.join(indexDir, '.artifacts-panel-index'), 'utf8'), fixture.marker)
+    } else {
+      await assert.rejects(fs.access(path.join(indexDir, '.artifacts-panel-index')))
+    }
+    if (fixture.index !== null) {
+      assert.equal(await fs.readFile(path.join(indexDir, 'index.json'), 'utf8'), fixture.index)
+    }
+    indexer.dispose()
+  }
+})
+
+test('sessions without index.json are refused and stay hidden from the route', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-shards-only-'))
+  const indexDir = path.join(root, 'index')
+  const sessionsDir = path.join(indexDir, 'sessions')
+  await fs.mkdir(sessionsDir, { recursive: true })
+  const foreignSession = '{"v":1,"sid":"foreign-session","rows":[]}\n'
+  await fs.writeFile(path.join(sessionsDir, 'foreign-session.json'), foreignSession)
+  const { entries, logger } = createLogger()
+  const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, false)
+  assert.equal(indexer.inspect().mode, 'projection')
+  assert.equal(indexer.inspect().ownsDirectory, false)
+  assert.ok(entries.some((entry) => entry.level === 'warn' && entry.text.includes('sessions contains files not owned by artifacts-panel')))
+  await assertIndexRouteMissing(ctx, indexer)
+  assert.equal(await fs.readFile(path.join(sessionsDir, 'foreign-session.json'), 'utf8'), foreignSession)
+  await assert.rejects(fs.access(path.join(indexDir, 'index.json')))
+  await assert.rejects(fs.access(path.join(indexDir, '.artifacts-panel-index')))
+})
+
+test('valid legacy index keeps referenced shards, removes orphans, and is readable', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-legacy-shards-'))
+  const indexDir = path.join(root, 'index')
+  const sessionsDir = path.join(indexDir, 'sessions')
+  await fs.mkdir(sessionsDir, { recursive: true })
+  const legacyIndex = JSON.stringify({
+    v: 1,
+    mode: 'persistent',
+    generatedAt: 1,
+    totals: { sessions: 1, files: 1, turns: 1 },
+    sessions: { keep: { t: 1, u: 1, c: 1, n: 1, a: 1, upd: 1 } },
+  })
+  const keepDoc = JSON.stringify({ v: 1, sid: 'keep', rows: [['C:/fixture/keep.md', 0, 'produced', 'doc', 12]] })
+  const orphanDoc = JSON.stringify({ v: 1, sid: 'orphan', rows: [] })
+  await fs.writeFile(path.join(indexDir, 'index.json'), legacyIndex)
+  await fs.writeFile(path.join(sessionsDir, 'keep.json'), keepDoc)
+  await fs.writeFile(path.join(sessionsDir, 'orphan.json'), orphanDoc)
+  const { entries, logger } = createLogger()
+  const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, true)
+  assert.equal(indexer.inspect().mode, 'persistent')
+  assert.equal(indexer.inspect().ownsDirectory, true)
+  assert.equal(indexer.canReadDisk(), true)
+  assert.equal(await fs.readFile(path.join(indexDir, '.artifacts-panel-index'), 'utf8'), 'dsh-artifacts-panel index v1\n')
+  assert.equal(await fs.readFile(path.join(sessionsDir, 'keep.json'), 'utf8'), keepDoc)
+  await assert.rejects(fs.access(path.join(sessionsDir, 'orphan.json')))
+  // Rows are not projected yet; the owned, writable route may fall back to disk.
+  assert.equal(indexer.readSessionText('keep'), null)
+  const handler = createIndexRouteHandler(ctx, indexer)
+  const res = new MockResponse()
+  await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/keep.json' }, res)
+  await res.finished
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.body, keepDoc)
+  assert.ok(entries.some((entry) => entry.level === 'info' && entry.text.includes('removed orphan session file')) || entries.some((entry) => entry.text.includes('orphan')))
+})
+
+test('the public plaintext marker is an ownership declaration, not a forgery defense', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-public-marker-'))
+  const indexDir = path.join(root, 'index')
+  const sessionsDir = path.join(indexDir, 'sessions')
+  await fs.mkdir(sessionsDir, { recursive: true })
+  await fs.writeFile(path.join(indexDir, '.artifacts-panel-index'), 'dsh-artifacts-panel index v1\n')
+  await fs.writeFile(path.join(sessionsDir, 'unreferenced.json'), '{"foreign":true}\n')
+  const { logger } = createLogger()
+  const ctx = { logger, get() { return undefined }, on() { return () => {} } }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, true)
+  assert.equal(indexer.inspect().ownsDirectory, true)
+  await assert.rejects(fs.access(path.join(sessionsDir, 'unreferenced.json')))
+})
+
+test('an owned directory keeps serving its in-memory projection after a write failure', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-projection-'))
+  const indexDir = path.join(root, 'index')
+  const base = 1700000000000
+  const sid = 'sess-owned'
+  const events = [
+    {
+      type: 'deliverables/presented',
+      time: base + 1,
+      data: { turn: 0, files: [{ path: 'C:/fixture/owned/projection.md', size: 12 }] },
+    },
+    { type: 'turn/end', time: base + 2, data: {} },
+  ]
+  const persistence = {
+    async list() {
+      return [{
+        header: { id: sid, cwd: 'C:/fixture', createdAt: base },
+        eventCount: events.length,
+        sizeBytes: 100,
+        formatStatus: 'current',
+      }]
+    },
+    async open(requested) {
+      if (requested !== sid) throw new Error('unexpected session ' + requested)
+      return {
+        header: { id: sid, cwd: 'C:/fixture', createdAt: base },
+        async read(offset, limit) {
+          return { events: events.slice(offset, offset + Math.min(limit, events.length)) }
+        },
+        async close() {},
+      }
+    },
+  }
+  const { logger } = createLogger()
+  const ctx = {
+    logger,
+    get(name) {
+      if (name === 'sessionPersistence') return persistence
+      return undefined
+    },
+    on() {
+      return () => {}
+    },
+  }
+  const indexer = createArtifactIndexer(ctx, { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 })
+  t.after(async () => {
+    indexer.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  await indexer.start()
+  assert.equal(indexer.inspect().writable, true)
+  assert.equal(indexer.inspect().ownsDirectory, true)
+  const rebuilt = await indexer.rebuild()
+  assert.equal(rebuilt.sessions, 1)
+  assert.equal(JSON.parse(indexer.readSessionText(sid).text).rows.length, 1)
+
+  // Make the next atomic index.json replacement fail with an OS write error,
+  // without touching the already-owned sessions/ directory or its rows.
+  const indexFile = path.join(indexDir, 'index.json')
+  await fs.rm(indexFile)
+  await fs.mkdir(indexFile)
+  await indexer.flushNow(true)
+
+  assert.equal(indexer.inspect().writable, false)
+  assert.equal(indexer.inspect().mode, 'projection')
+  assert.equal(indexer.inspect().ownsDirectory, true)
+  assert.equal(indexer.canReadDisk(), false)
+
+  const liveIndex = indexer.readIndexText()
+  assert.ok(liveIndex)
+  const liveDocument = JSON.parse(liveIndex.text)
+  assert.equal(liveDocument.mode, 'projection')
+  assert.equal(liveDocument.totals.sessions, 1)
+  assert.equal(liveDocument.totals.files, 1)
+  const liveSession = indexer.readSessionText(sid)
+  assert.ok(liveSession)
+  assert.deepEqual(JSON.parse(liveSession.text).rows, [['C:/fixture/owned/projection.md', 0, 'presented', 'doc', 12]])
+
+  // A disk-only shard must stay unreadable after persistence degrades, while
+  // the in-memory index and its loaded rows remain available to the route.
+  await fs.writeFile(path.join(indexDir, 'sessions', 'foreign-session.json'), '{"foreign":true}\n')
+  const handler = createIndexRouteHandler(ctx, indexer)
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_INDEX }, res)
+    await res.finished
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body, liveIndex.text)
+    assert.equal(JSON.parse(res.body).mode, 'projection')
+  }
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/' + sid + '.json' }, res)
+    await res.finished
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body, liveSession.text)
+  }
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/foreign-session.json' }, res)
+    await res.finished
+    assert.equal(res.statusCode, 404)
+    assert.deepEqual(JSON.parse(res.body), { error: 'ARTIFACTS_INDEX_MISSING' })
+  }
+})
+
+test('a restarted index still opens referenced but unloaded shards after persistence degrades', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'artifacts-panel-restart-projection-'))
+  const indexDir = path.join(root, 'index')
+  const base = 1700000000000
+  const sid = 'sess-restart'
+  const events = [
+    {
+      type: 'deliverables/presented',
+      time: base + 1,
+      data: { turn: 0, files: [{ path: 'C:/fixture/restart/out.md', size: 34 }] },
+    },
+    { type: 'turn/end', time: base + 2, data: {} },
+  ]
+  const persistence = {
+    async list() {
+      return [{
+        header: { id: sid, cwd: 'C:/fixture', createdAt: base },
+        eventCount: events.length,
+        sizeBytes: 200,
+        formatStatus: 'current',
+      }]
+    },
+    async open(requested) {
+      if (requested !== sid) throw new Error('unexpected session ' + requested)
+      return {
+        header: { id: sid, cwd: 'C:/fixture', createdAt: base },
+        async read(offset, limit) {
+          return { events: events.slice(offset, offset + Math.min(limit, events.length)) }
+        },
+        async close() {},
+      }
+    },
+  }
+  function makeContext() {
+    const { logger } = createLogger()
+    return {
+      logger,
+      get(name) {
+        if (name === 'sessionPersistence') return persistence
+        return undefined
+      },
+      on() {
+        return () => {}
+      },
+    }
+  }
+  const options = { indexDir, autoBackfill: false, migrateLegacy: false, writeDelay: 0 }
+  const first = createArtifactIndexer(makeContext(), options)
+  t.after(async () => {
+    first.dispose()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+  await first.start()
+  const rebuilt = await first.rebuild()
+  assert.equal(rebuilt.sessions, 1)
+  first.dispose()
+
+  // Second instance models a Host restart: only index metadata is loaded.
+  const ctx = makeContext()
+  const restarted = createArtifactIndexer(ctx, options)
+  t.after(() => restarted.dispose())
+  await restarted.start()
+  await restarted.backfill()
+  assert.equal(restarted.inspect().document.backfill.done, 1)
+  assert.equal(restarted.inspect().rowsBySid.has(sid), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(restarted.inspect().document.sessions, sid), true)
+  assert.equal(restarted.canReadOwnedShard(sid), true)
+  assert.equal(restarted.readSessionText(sid), null)
+
+  const handler = createIndexRouteHandler(ctx, restarted)
+  const expectedPath = 'C:/fixture/restart/out.md'
+  async function assertShardOpen() {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/' + sid + '.json' }, res)
+    await res.finished
+    assert.equal(res.statusCode, 200)
+    const rows = JSON.parse(res.body).rows
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0][0], expectedPath)
+    assert.equal(rows[0][2], 'presented')
+    assert.equal(rows[0][3], 'doc')
+  }
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/' + sid + '.json' }, res)
+    await res.finished
+    assert.equal(res.statusCode, 200)
+  }
+  await assertShardOpen()
+
+  // Degrade persistence after the restart; the loaded metadata still lists sid.
+  const indexFile = path.join(indexDir, 'index.json')
+  await fs.rm(indexFile)
+  await fs.mkdir(indexFile)
+  await restarted.flushNow(true)
+  assert.equal(restarted.inspect().writable, false)
+  assert.equal(restarted.inspect().mode, 'projection')
+  assert.equal(restarted.inspect().ownsDirectory, true)
+  assert.equal(restarted.inspect().rowsBySid.has(sid), false)
+  assert.equal(restarted.canReadDisk(), false)
+  assert.equal(restarted.canReadOwnedShard(sid), true)
+  assert.equal(restarted.readSessionText(sid), null)
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_INDEX }, res)
+    await res.finished
+    assert.equal(res.statusCode, 200)
+    const live = JSON.parse(res.body)
+    assert.equal(live.mode, 'projection')
+    assert.ok(live.sessions[sid])
+  }
+  await assertShardOpen()
+
+  await fs.writeFile(path.join(indexDir, 'sessions', 'foreign-session.json'), '{"foreign":true}\n')
+  {
+    const res = new MockResponse()
+    await handler({ method: 'GET', url: INDEX_ROUTE_PREFIX + '/sessions/foreign-session.json' }, res)
+    await res.finished
+    assert.equal(res.statusCode, 404)
+    assert.deepEqual(JSON.parse(res.body), { error: 'ARTIFACTS_INDEX_MISSING' })
+  }
+})
 
 test('rc4 route registration uses native auth policy and needs no requestRejection', async (t) => {
   const registered = []
