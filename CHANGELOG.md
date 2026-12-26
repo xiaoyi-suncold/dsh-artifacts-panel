@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1-local.7 — 2026-12-26
+
+- **修复紧凑侧栏「更多」筛选弹层无法点击**：`local.6` 的紧凑布局给 `.ap-moremenu-panel` 设了 `z-index:9`，低于它自己的透明遮罩 `.ap-menu-backdrop-card` 的 `z-index:33`；点击选项时实际命中遮罩，弹层随即关闭，表现为「全部会话、文档、图片、排序、显示全部轮次」都点不了。现将紧凑弹层提到 `z-index:36`，其余布局、尺寸和交互逻辑不变。
+- **回归测试**：`test/client.test.mjs` 新增 `local.7 compact options popover stays above its transparent backdrop`，读取插件实际导出的 `CSS`，断言遮罩为 33、紧凑弹层为 36 且高于遮罩、不再含旧的 `z-index:9`。
+- **验证与版本**：版本升至 `0.2.1-local.7`。`node --check client.js` 通过，`node --test test/index.test.mjs test/client.test.mjs` 共 26 项全部通过（13 项 Host/索引 + 13 项客户端）。在运行中的 DSH Desktop `0.3.0-rc.4` 上重载渲染进程后实机逐项点击验证：「全部会话」「本会话」「文档」「图片」「文件」「全部」「交付物」「最新在前」「按名称」「默认」「显示全部轮次」均可点击，弹层保持打开且选中状态即时更新。未改 Host、索引格式、路由、依赖或安装方式，未重装、未提交或推送。
+
 ## 0.2.1-local.6 — 2026-12-23
 
 - **修复 rc4 下的右键路径动作**：DSH `0.3.0-rc.4` 已移除旧的 `remote.session.canOpenWorkspacePath/openWorkspacePath`，改为 Host 的 `remote.desktopFiles`。客户端优先探测 `desktopFiles.canOpen()`，用 `desktopFiles.open({ path, action: 'reveal' })` 在资源管理器中显示并选中文件，用 `desktopFiles.open({ path })` 以默认应用打开；旧 remote 仅在仍存在时作为兼容回退。

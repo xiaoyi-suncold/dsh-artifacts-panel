@@ -2,6 +2,12 @@
 
 本目录记录浏览器侧 `client.js` 的界面调整和公开演示截图。Host `index.js` 的索引格式、路由与持久化规则见根目录 [CHANGELOG.md](../../CHANGELOG.md)。
 
+## 0.2.1-local.7：修复紧凑侧栏「更多」筛选弹层的点击遮挡
+
+- `local.6` 的紧凑布局给 `.ap-moremenu-panel` 设了 `z-index:9`，低于透明遮罩 `.ap-menu-backdrop-card` 的 `z-index:33`。点击「全部会话」「文档」「图片」「文件」「排序」「显示全部轮次」时实际命中遮罩，弹层被关掉，选项看起来点不了。
+- 现将紧凑弹层改为 `z-index:36`，高于遮罩；其余布局、尺寸、筛选与排序逻辑不变。
+- 回归：`node --check client.js` 通过，`node --test test/index.test.mjs test/client.test.mjs` 为 **26 pass / 0 fail**。在 DSH Desktop `0.3.0-rc.4` 重载渲染进程后实机逐项点击：全部会话、本会话、文档、图片、文件、全部、交付物、最新在前、按名称、默认、显示全部轮次均可点击，弹层保持打开且选中状态即时更新。
+
 ## 0.2.1-local.6：恢复 rc4 原生右键文件动作
 
 - DSH `0.3.0-rc.4` 已移除旧的 `remote.session.canOpenWorkspacePath / openWorkspacePath`，所以早期版本会把依赖这两个接口的「在文件夹中显示」「用默认应用打开」一起隐藏。

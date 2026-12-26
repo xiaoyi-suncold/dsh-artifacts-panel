@@ -340,3 +340,23 @@ test('local.6 context menu shows folder actions only when both capability and de
   assert.doesNotMatch(SOURCE, /'action\.reveal': 'Reveal in Finder'/)
   assert.match(SOURCE, /'file\.actionFailed': '文件操作失败：文件可能已移动，或当前宿主无权访问该路径'/)
 })
+
+test('local.7 compact options popover stays above its transparent backdrop', () => {
+  assert.equal(typeof client.CSS, 'string')
+  const rules = client.CSS.split('\n').filter(Boolean)
+  const zIndexFor = (rule) => {
+    const match = rule.match(/z-index:(\d+)/)
+    return match ? Number(match[1]) : null
+  }
+  const backdrop = rules.find((rule) => rule.startsWith('.ap-menu-backdrop-card{'))
+  assert.ok(backdrop, 'backdrop rule should exist')
+  const backdropZ = zIndexFor(backdrop)
+  assert.equal(backdropZ, 33)
+
+  const compactPanel = rules.filter((rule) => rule.startsWith('.ap-page.ap-page-simple .ap-moremenu-panel{'))
+  assert.equal(compactPanel.length, 1)
+  const panelZ = zIndexFor(compactPanel[0])
+  assert.equal(panelZ, 36)
+  assert.ok(panelZ > backdropZ, 'compact options panel must be clickable above the backdrop')
+  assert.doesNotMatch(compactPanel[0], /z-index:9(?:\D|$)/)
+})
