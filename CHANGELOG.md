@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.1-local.10 — 2026-12-30
+
+- **修复紧凑侧栏「更多」弹层滚轮第一下就把弹层关掉**：`local.9` 让弹层自身可以 `overflow-y:auto`，但面板里还有一个捕获阶段的 `window.addEventListener('scroll', onViewportChange, true)`，本意是卡片右键菜单随视口滚动关闭；弹层内部滚动也会触发它，第一下滚轮就 `setMoreOpen(false)`，看起来像「滑动不了」。现在 `onViewportChange(event)` 先判断事件目标是否在 `morePanelRef.current` 内，在内则直接返回，不关弹层也不关卡片菜单；弹层外的滚动与 `resize` 仍照旧关闭两层。
+- **新增纯函数** `isScrollInsidePanel(target, panel)`（导出到 `__testing`）：目标即弹层本身或其任意后代返回 true；目标/弹层缺失、`contains` 抛错均返回 false。
+- **回归测试**：`test/client.test.mjs` 新增 local.10 测试，覆盖 `isScrollInsidePanel` 的边界，并断言守卫在 `setMoreOpen(false)` 之前执行。
+- **未改**：`index.js`、索引格式、路由、依赖、`node_modules`、profile 配置；未重装、未提交或推送。
+
+## 0.2.1-local.9 — 2026-12-29
+
+- **修复紧凑侧栏「更多」弹层底部被截断、无法向下滚动**：`.ap-page.ap-page-simple .ap-moremenu-panel` 的 `max-height` 由 `min(76vh,38em)` 改为 `min(38em, calc(100dvh - 6.5em))`，按剩余视口/容器空间限制高度，弹层不再顶到可视区域之外，底部「设置」「侧栏操作」等条目恢复可达。
+- **弹层自身可滚动且滚动不穿透**：`overflow:auto` 改为 `overflow-x:hidden;overflow-y:auto`，仅允许纵向滚动；追加 `overscroll-behavior:contain;scrollbar-width:thin`，滚动不链式传递给页面；保留 `z-index:36`，不破坏 `local.7` 的层级修复。
+- **JS 内联钳制与 resize 重算**：弹层打开时测量其 top 与可视下边界（取 `window.innerHeight` 与最近裁剪祖先底部两者的较小值），将 `maxHeight` 内联钳制到可用高度；窗口 `resize` 时重算。
+- **回归测试**：`test/client.test.mjs` 新增 local.9 测试，覆盖样式断言与钳制函数边界。
+- **未改**：`index.js`、索引格式、路由、依赖、`node_modules`、profile 配置；未重装、未提交或推送。
+
+## 0.2.1-local.8 — 2026-12-29
+
+- **适配 DSH 0.4.0-rc.1（客户端）**：`workspaceFiles.read` 与 `readBytes` 改传 `{ path }` 位置对象，索引读取用绝对 `target`，另存/下载用 `resolveAgainst(cwd, path)` 的 `absolute`。仅当宿主以 `gateway/input-invalid` / `gateway/arguments-invalid` 明确拒绝位置对象时才回退旧的字符串形状，权限/不存在等真实错误不会被二次尝试掩盖。
+- **保留 `.` 关联键**：核对 npm 上 DSH 0.3.0-rc.4 依赖的 `@deepseek-ai/cordis@4.2.1` 发现其 `Inject.resolve` 不做 `.`→`:` 规范化（只有 0.4 的 4.3.0 有 `normalizeServiceName`），把 `inject` 迁到 `:` 会让 0.3 宿主永远等不到服务、插件不加载。故 `inject` 维持 `remote.session` / `remote.workspaceFiles` / `remote.desktopFiles`：0.4 的 cordis 仍静默接受旧 `.` 键（官方升级指南明示），0.3 也照常工作；等 cordis 真正移除旧写法时再迁。
+- **兼容范围**：`engines.dsh` 放宽到 `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.5.0-0`，同时保留旧宿主；版本升至 `0.2.1-local.8`。
+- **回归测试**：`test/client.test.mjs` 新增 `local.8` 两项（位置对象形状、旧形状回退与真实错误不重试），并断言 `inject` 仍是 `.` 键。`node --check client.js` 通过，`node --test test/index.test.mjs test/client.test.mjs` 共 28 项全部通过（13 项 Host + 15 项客户端）。
+- **未改**：`index.js`（Host 侧零改动）、索引格式、路由、依赖、`node_modules`、profile 配置；未重装依赖。
+
 ## 0.2.1-local.7 — 2026-12-26
 
 - **修复紧凑侧栏「更多」筛选弹层无法点击**：`local.6` 的紧凑布局给 `.ap-moremenu-panel` 设了 `z-index:9`，低于它自己的透明遮罩 `.ap-menu-backdrop-card` 的 `z-index:33`；点击选项时实际命中遮罩，弹层随即关闭，表现为「全部会话、文档、图片、排序、显示全部轮次」都点不了。现将紧凑弹层提到 `z-index:36`，其余布局、尺寸和交互逻辑不变。

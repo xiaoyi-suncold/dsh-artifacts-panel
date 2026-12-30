@@ -1557,6 +1557,60 @@ window.__ModuleLoader__.load({
           throw new Error('FAILED')
         })
     }
+
+    // DSH 0.4 (v0.4.0-alpha.2) changed remote.workspaceFiles.read/readBytes to
+    // take a WorkspaceLocation ({ path, hostId? }) with an absolute path. Older
+    // hosts expect the bare path string. The new shape is always tried first;
+    // the legacy string form is retried only when the host explicitly rejects
+    // the location shape, so real failures (permission, not found) are never
+    // hidden behind a second attempt.
+    function workspaceLocation(path) {
+      return { path: String(path || '') }
+    }
+
+    function isWorkspaceShapeRejected(error) {
+      if (!error) return false
+      if (typeof error === 'string') return /gateway\/input-invalid|gateway\/arguments-invalid|failed boundary validation/i.test(error)
+      const items = [error, error.error, error.cause]
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (!item || typeof item !== 'object') continue
+        if (item.code === 'gateway/input-invalid' || item.code === 'gateway/arguments-invalid') return true
+        const message = item.message ? String(item.message) : ''
+        if (/gateway\/input-invalid|gateway\/arguments-invalid|failed boundary validation/i.test(message)) return true
+      }
+      return false
+    }
+
+    function callWorkspaceFiles(remote, method, sessionId, absolutePath, rest, signal) {
+      const args = rest || []
+      const invoke = function (location) {
+        return Promise.resolve()
+          .then(function () { return remote[method].apply(remote, [sessionId, location].concat(args, [signal])) })
+          .then(function (raw) {
+            if (raw && typeof raw === 'object' && raw.ok === false) {
+              const detail = raw.error
+              if (detail instanceof Error) throw detail
+              const failure = new Error(detail && detail.message ? detail.message : 'Remote request failed')
+              if (detail && typeof detail === 'object' && typeof detail.code === 'string') failure.code = detail.code
+              throw failure
+            }
+            return unwrapRemote(raw)
+          })
+      }
+      return invoke(workspaceLocation(absolutePath)).catch(function (error) {
+        if (!isWorkspaceShapeRejected(error)) throw error
+        return invoke(String(absolutePath || ''))
+      })
+    }
+
+    function readWorkspaceText(remote, sessionId, absolutePath, options, signal) {
+      return callWorkspaceFiles(remote, 'read', sessionId, absolutePath, [options || {}], signal)
+    }
+
+    function readWorkspaceBytes(remote, sessionId, absolutePath, options, signal) {
+      return callWorkspaceFiles(remote, 'readBytes', sessionId, absolutePath, [options || {}], signal)
+    }
     //#endregion
 
     //#region markdown renderer
@@ -3261,7 +3315,7 @@ window.__ModuleLoader__.load({
       '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn:disabled{opacity:.45;cursor:default}',
       '.ap-page.ap-page-simple .ap-toolbar-actions .ap-btn span{display:none!important}',
       '.ap-page.ap-page-simple .ap-moremenu{position:static}',
-      '.ap-page.ap-page-simple .ap-moremenu-panel{left:.55em;right:.55em;top:calc(100% + .12em);width:auto;min-width:0;max-width:none;max-height:min(76vh,38em);overflow:auto;z-index:36}',
+      '.ap-page.ap-page-simple .ap-moremenu-panel{left:.55em;right:.55em;top:calc(100% + .12em);width:auto;min-width:0;max-width:none;max-height:min(38em, calc(100dvh - 6.5em));overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:36}',
       '.ap-page.ap-page-simple .ap-menu-search{display:flex;align-items:center;gap:.38em;height:2.15em;margin:.1em 0 .4em;padding:0 .6em;border:1px solid var(--ap-border,var(--dsw-alias-border-l1));border-radius:7px;background:var(--ap-bg,var(--dsw-alias-bg-base));color:var(--ap-muted,var(--dsw-alias-label-secondary))}',
       '.ap-page.ap-page-simple .ap-menu-search:focus-within{border-color:var(--ap-accent,var(--dsw-alias-brand-primary));box-shadow:0 0 0 2px color-mix(in srgb,var(--ap-accent,var(--dsw-alias-brand-primary)) 18%,transparent)}',
       '.ap-page.ap-page-simple .ap-menu-search-icon{display:inline-flex;flex:none}',
@@ -3884,6 +3938,36 @@ window.__ModuleLoader__.load({
       return measureElementWidth(element)
     }
 
+    // local.9: the compact options popover is positioned inside the host sidebar,
+    // so a viewport-only max-height can run past the pane clipped bottom. Clamp
+    // the budget to the room actually left below the panel top edge: at least
+    // 120px so it stays usable, never above the CSS cap, whole pixels.
+    function clampPanelMaxHeight(panelTop, bottomBound, capPx, gapPx) {
+      const minPx = 120
+      const gap = Number.isFinite(Number(gapPx)) ? Number(gapPx) : 12
+      const cap = Number.isFinite(Number(capPx)) && Number(capPx) > 0 ? Number(capPx) : Infinity
+      const top = Number(panelTop)
+      const bottom = Number(bottomBound)
+      const room = Number.isFinite(top) && Number.isFinite(bottom) ? bottom - top - gap : minPx
+      return Math.max(minPx, Math.floor(Math.min(room, cap)))
+    }
+
+    // local.10: the capture-phase window scroll listener (below) closes the
+    // fixed card menu and the more popover when the viewport scrolls. A scroll
+    // that originates inside the more popover is the popover's own overflow-y
+    // scrolling; closing it there made the wheel dismiss the menu on the first
+    // notch. True only when the event target is the panel or one of its nodes.
+    function isScrollInsidePanel(target, panel) {
+      if (!target || !panel) return false
+      if (target === panel) return true
+      if (typeof panel.contains !== 'function') return false
+      try {
+        return panel.contains(target) === true
+      } catch (error) {
+        return false
+      }
+    }
+
     function readSidebarProbe(props) {
       const fallback = { expanded: false, artifactsActive: false }
       try {
@@ -3983,6 +4067,7 @@ window.__ModuleLoader__.load({
       const filterRef = React.useRef(null)
       const explainRef = React.useRef(null)
       const moreRef = React.useRef(null)
+      const morePanelRef = React.useRef(null)
       const cardMenuRef = React.useRef(null)
       const settingsRef = React.useRef(null)
       // Focus traps: the filter popover, the toolbar ⋯ menu, the per-card menu
@@ -3992,6 +4077,62 @@ window.__ModuleLoader__.load({
       useFocusTrap(moreOpen, moreRef, function () { setMoreOpen(false) })
       useFocusTrap(cardMenu !== null, cardMenuRef, function () { setCardMenu(null) })
       useFocusTrap(settingsOpen, settingsRef, function () { setSettingsOpen(false) })
+      // local.9: the compact options popover lives inside the host sidebar, so a
+      // viewport-only max-height can exceed the pane visible area and get clipped
+      // without scrolling. Measure after layout and write an inline px max-height
+      // that fits below the panel top edge inside any clipping/scrolling ancestor.
+      React.useLayoutEffect(function () {
+        const panel = morePanelRef.current
+        if (!moreOpen || !panel) return undefined
+        function applyClamp() {
+          // Reset first so computed max-height reports the CSS cap
+          // (min(38em, calc(100dvh - 6.5em))) resolved to pixels.
+          panel.style.maxHeight = ''
+          let capPx = NaN
+          try {
+            if (typeof window.getComputedStyle === 'function') {
+              const computed = window.getComputedStyle(panel)
+              if (computed && computed.maxHeight) capPx = parseFloat(computed.maxHeight)
+            }
+          } catch (error) {
+            capPx = NaN
+          }
+          if (!Number.isFinite(capPx) || capPx <= 0) capPx = window.innerHeight
+          const top = panel.getBoundingClientRect().top
+          let bottomBound = window.innerHeight
+          const doc = typeof document !== 'undefined' ? document : null
+          const stopBody = doc ? doc.body : null
+          const stopRoot = doc ? doc.documentElement : null
+          let ancestor = panel.parentElement
+          while (ancestor && ancestor !== stopBody && ancestor !== stopRoot) {
+            let overflowX = 'visible'
+            let overflowY = 'visible'
+            try {
+              if (typeof window.getComputedStyle === 'function') {
+                const style = window.getComputedStyle(ancestor)
+                if (style) {
+                  overflowX = style.overflowX || style.overflow || 'visible'
+                  overflowY = style.overflowY || style.overflow || 'visible'
+                }
+              }
+            } catch (error) {
+              // An ancestor without a readable style cannot clip the panel.
+            }
+            if (overflowX !== 'visible' || overflowY !== 'visible') {
+              const bottom = ancestor.getBoundingClientRect().bottom
+              if (Number.isFinite(bottom) && bottom < bottomBound) bottomBound = bottom
+            }
+            ancestor = ancestor.parentElement
+          }
+          panel.style.maxHeight = clampPanelMaxHeight(top, bottomBound, capPx) + 'px'
+        }
+        applyClamp()
+        window.addEventListener('resize', applyClamp)
+        return function () {
+          window.removeEventListener('resize', applyClamp)
+          if (panel.style) panel.style.maxHeight = ''
+        }
+      }, [moreOpen])
 
       React.useEffect(function () {
         return function () {
@@ -4260,7 +4401,14 @@ window.__ModuleLoader__.load({
         }
         // A fixed-positioned card menu is anchored to the card's old viewport
         // rect; any scroll or resize closes it instead of letting it drift.
-        function onViewportChange() {
+        // local.10: the scroll event is captured on window, so it also fires
+        // when the more popover scrolls its own overflow-y content. That scroll
+        // is the user reading the menu, not the viewport moving: keep the
+        // popover open when the event target is inside it. Scrolls anywhere
+        // else (and resize) still close both layers as before.
+        function onViewportChange(event) {
+          const insideMorePanel = isScrollInsidePanel(event && event.target, morePanelRef.current)
+          if (insideMorePanel) return
           setCardMenu(null)
           setMoreOpen(false)
         }
@@ -5305,7 +5453,7 @@ window.__ModuleLoader__.load({
             onClick: function () { runSidebarAction('split') },
           }, iconSplit(14), h('span', null, t('sidebar.split'))))
         }
-        return h('div', { className: 'ap-moremenu-panel', role: 'dialog', 'aria-label': t('filter.heading') }, rows)
+        return h('div', { className: 'ap-moremenu-panel', ref: morePanelRef, role: 'dialog', 'aria-label': t('filter.heading') }, rows)
       }
       const layout = props.layout === 'two-column' || props.layout === 'split' ? props.layout : (compact ? 'single' : 'page')
       // The first-run card only appears while the panel has something to show
@@ -6180,6 +6328,11 @@ window.__ModuleLoader__.load({
       // `remote.workspaceFiles` backs the cross-session index reader and
       // `remote.desktopFiles` backs native reveal/open; without their injection
       // Cordis throws on property access instead of returning undefined.
+      // DSH 0.4 (cordis 4.3) renamed associated service keys to `:` but still
+      // normalizes the legacy `.` spelling silently; DSH 0.3 (cordis 4.2.1)
+      // has no such normalization and only knows `.`. Keep the `.` keys so
+      // the same build loads on both hosts until the legacy spelling is
+      // actually removed.
       inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'remote', 'remote.session', 'remote.workspaceFiles', 'remote.desktopFiles', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
         ctx.effect(function () { return ctx.locale.register(NS, { zh: zh, en: en }) }, 'artifacts-panel: dictionaries')
@@ -6274,12 +6427,9 @@ window.__ModuleLoader__.load({
               if (!remote || typeof remote.read !== 'function') {
                 return Promise.reject(new Error('WORKSPACE_FILES_UNAVAILABLE'))
               }
-              try {
-                const request = remote.read(sessionId, target, { offset: 1 }, signal)
-                return Promise.resolve(request).then(unwrapRemote)
-              } catch (error) {
-                return Promise.reject(new Error('WORKSPACE_FILES_UNAVAILABLE'))
-              }
+              // target is the explicit absolute index directory; DSH 0.4 takes
+              // it as WorkspaceLocation ({ path }), older hosts as a string.
+              return readWorkspaceText(remote, sessionId, target, { offset: 1 }, signal)
             },
             isArchived: function (targetSessionId) {
               try {
@@ -6409,9 +6559,9 @@ window.__ModuleLoader__.load({
                 const url = mediaUrl(absolute)
                 if (url) source.url = url
                 source.read = function (signal) {
-                  return Promise.resolve(filesRemote.readBytes(sessionId, path, {}, signal)).then(function (result) {
-                    if (!result || result.ok !== true || !result.value) throw new Error('READ_FAILED')
-                    return new Blob([new Uint8Array(result.value.data)], { type: mediaType })
+                  return readWorkspaceBytes(filesRemote, sessionId, absolute, {}, signal).then(function (value) {
+                    if (!value || !value.data) throw new Error('READ_FAILED')
+                    return new Blob([new Uint8Array(value.data)], { type: mediaType })
                   })
                 }
                 return Promise.resolve(fileActions.save(source, mode === 'saveAs' ? 'saveAs' : 'download')).then(function (result) {
@@ -6673,6 +6823,10 @@ window.__ModuleLoader__.load({
           workspacePathRemote: workspacePathRemote,
           probeWorkspacePathCapability: probeWorkspacePathCapability,
           openWorkspacePathCapability: openWorkspacePathCapability,
+          workspaceLocation: workspaceLocation,
+          isWorkspaceShapeRejected: isWorkspaceShapeRejected,
+          readWorkspaceText: readWorkspaceText,
+          readWorkspaceBytes: readWorkspaceBytes,
           exportMenuModel: exportMenuModel,
           galleryItems: galleryItems,
           ImageGallery: ImageGallery,
@@ -6683,6 +6837,8 @@ window.__ModuleLoader__.load({
           AutoOpenSidebar: AutoOpenSidebar,
           SidebarArtifacts: SidebarArtifacts,
           sidebarLayoutForWidth: sidebarLayoutForWidth,
+          clampPanelMaxHeight: clampPanelMaxHeight,
+          isScrollInsidePanel: isScrollInsidePanel,
           SIDEBAR_TWO_COLUMN_WIDTH: SIDEBAR_TWO_COLUMN_WIDTH,
           SIDEBAR_SPLIT_WIDTH: SIDEBAR_SPLIT_WIDTH,
           CSS: CSS,

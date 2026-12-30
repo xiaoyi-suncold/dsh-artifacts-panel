@@ -2,13 +2,13 @@
 
 ![产物面板](icon.svg)
 
-> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.7）**
+> **独立 fork · 本地 rc4 兼容构建（0.2.1-local.10）**
 >
 > 本仓库由 `xiaoyi-suncold` 维护，fork 自 [mingweima/dsh-artifacts-panel](https://github.com/mingweima/dsh-artifacts-panel) 的 `v0.2.1`（commit `098607c9a2e92e67991e2f0f08e0317ac0022e4f`）。上游作者 Mingwei Ma，原项目采用 MIT 许可证；原始 `LICENSE` 与版权声明保留不变，修改说明见 [NOTICE](NOTICE) 和 [CHANGELOG.md](CHANGELOG.md)。
 >
-> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限；`0.2.1-local.3` 增加持久索引目录回退与显式 `indexDir` 配置；`0.2.1-local.4` 将界面收成紧凑的时间线并默认只列交付文件；`0.2.1-local.5` 将右侧栏收口为真正的「只显示产物」：只有标题、刷新、更多和一列去重后的产物文件；`0.2.1-local.6` 适配 rc4 的 `remote.desktopFiles`，恢复右键「在文件夹中显示」「用默认应用打开」并补显式失败提示；`0.2.1-local.7` 修复紧凑侧栏「更多」筛选弹层被透明遮罩盖住导致选项点不了的问题。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 本仓库**不是上游官方版本**，上游作者不为本 fork 的改动背书。`0.2.1-local.1` 仅调整 `package.json` 的版本号、`engines.dsh` 与仓库归属元数据，并补充本说明、NOTICE 和 CHANGELOG，插件源码与依赖保持上游原样。`0.2.1-local.2` 修复了 DSH `0.3.0-rc.4` 下的索引路由与默认索引上限；`0.2.1-local.3` 增加持久索引目录回退与显式 `indexDir` 配置；`0.2.1-local.4` 将界面收成紧凑的时间线并默认只列交付文件；`0.2.1-local.5` 将右侧栏收口为真正的「只显示产物」：只有标题、刷新、更多和一列去重后的产物文件；`0.2.1-local.6` 适配 rc4 的 `remote.desktopFiles`，恢复右键「在文件夹中显示」「用默认应用打开」并补显式失败提示；`0.2.1-local.7` 修复紧凑侧栏「更多」筛选弹层被透明遮罩盖住导致选项点不了的问题；`0.2.1-local.8` 适配 DSH `0.4.0-rc.1` 的 `workspaceFiles` 位置对象；`0.2.1-local.9` 修复紧凑侧栏「更多」弹层底部被截断、无法滚动的问题；`0.2.1-local.10` 修复弹层内滚轮第一下就被捕获阶段滚动监听关掉的问题。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
-A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. This independent fork targets DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`; MIT licensed.
+A DeepSeek Harness plugin that gathers everything a session produces — final replies, Markdown documents, images and other files — into one organized page plus a right-sidebar tab, so artifacts stop being buried by the next reply. Group by turn, team task or workflow run, browse a reference-only cross-session index, adjust theme and font size, and export or download. This independent fork targets DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.5.0-0`; MIT licensed.
 
 在会话里集中查看和整理所有产物（最终回复、Markdown 文档、图片和其他文件）：顶部「产物」页签、右侧栏「产物」标签页和右下角迷你悬浮条共用同一套数据，本该被下一条回复冲掉的东西都能回看。
 
@@ -27,7 +27,7 @@ A DeepSeek Harness plugin that gathers everything a session produces — final r
 
 ## 安装
 
-要求 DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`（见 `package.json` 的 `engines.dsh`）；本 fork 的 rc4 路线以 `0.3.0-rc.4` 为目标。
+要求 DSH `>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.5.0-0`（见 `package.json` 的 `engines.dsh`）；本 fork 的 rc4 路线兼容 `0.3.0-rc.4` 与 `0.4.0-rc.1`。
 
 ### 方式一：直接从 GitHub 安装（推荐）
 
@@ -122,10 +122,10 @@ dsh plugin --profile desktop add /绝对路径/dsh-artifacts-panel
 
 ## 兼容性
 
-- `engines.dsh`：`>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.4.0-0`。保留上游 0.2.x 范围，同时允许 DSH `0.3.0-rc.4` 安装；这是 fork 增加的兼容声明，不代表上游对 rc4 的测试或背书。
-- 与 rc4 的兼容改动集中在 Host 的 `index.js`：原生 WebServer 路由认证、索引默认无上限、持久索引目录与归属保护。浏览器侧 `client.js` 在本 fork 中演进到 `local.5` 的仅产物扁平列表：`local.4` 的紧凑控件、交付物默认视图、自动打开与主会话分组优先保留，`local.5` 去掉主界面里的统计、回复、路径、标签和时间线/分组标题，并把筛选/排序/搜索收进「⋯」。`local.6` 修复 rc4 下缺失的 `remote.desktopFiles` 注入，恢复右键「在文件夹中显示」「用默认应用打开」，旧的 `remote.session` 路径接口只作为回退。`local.7` 只把紧凑布局下「更多」弹层的 `z-index` 从 9 提到 36，使其高于 `z-index:33` 的透明遮罩。Host 会话日志格式与索引 v1 格式均未改。跨版本范围后续仍需随 DSH API 变化回归验证。
+- `engines.dsh`：`>=0.2.2-rc.2 <0.3.0 || >=0.3.0-rc.4 <0.5.0-0`。保留上游 0.2.x 范围，同时允许 DSH `0.3.0-rc.4` 与 `0.4.0-rc.1` 安装；这是 fork 增加的兼容声明，不代表上游对 rc4 的测试或背书。
+- 与 rc4 的兼容改动集中在 Host 的 `index.js`：原生 WebServer 路由认证、索引默认无上限、持久索引目录与归属保护。浏览器侧 `client.js` 在本 fork 中演进到 `local.5` 的仅产物扁平列表：`local.4` 的紧凑控件、交付物默认视图、自动打开与主会话分组优先保留，`local.5` 去掉主界面里的统计、回复、路径、标签和时间线/分组标题，并把筛选/排序/搜索收进「⋯」。`local.6` 修复 rc4 下缺失的 `remote.desktopFiles` 注入，恢复右键「在文件夹中显示」「用默认应用打开」，旧的 `remote.session` 路径接口只作为回退。`local.7` 只把紧凑布局下「更多」弹层的 `z-index` 从 9 提到 36，使其高于 `z-index:33` 的透明遮罩。`local.8` 适配 DSH `0.4.0-rc.1`：`workspaceFiles.read/readBytes` 改传 `{ path }` 位置对象（索引读取传绝对路径，另存/下载传解析后的绝对路径），仅当宿主以 `gateway/input-invalid` 明确拒绝位置对象时才回退旧的字符串形状。`inject` 仍用 `.` 键：0.4 的 cordis 4.3 会静默规范化旧写法，而 0.3 依赖的 cordis 4.2.1 不识别 `:` 键，迁到 `:` 会让旧宿主加载不到插件。Host 会话日志格式与索引 v1 格式均未改。`local.9` 修复紧凑侧栏「更多」弹层底部被截断、无法滚动：`.ap-page.ap-page-simple .ap-moremenu-panel` 的 `max-height` 改为 `min(38em, calc(100dvh - 6.5em))`，`overflow-x:hidden;overflow-y:auto`、`overscroll-behavior:contain;scrollbar-width:thin`，并保留 `z-index:36`；弹层打开时用 JS 按 `window.innerHeight` 与最近裁剪祖先底部的较小值内联钳制 `maxHeight`，窗口 `resize` 时重算。`local.10` 修复 `local.9` 之后仍「滑动不了」的问题：视口滚动监听在捕获阶段触发，弹层自身滚动也会命中并立即 `setMoreOpen(false)`；现在 `onViewportChange(event)` 先用 `isScrollInsidePanel(event.target, morePanelRef.current)` 判断来源，来自弹层内部的滚动直接忽略，弹层外滚动与 `resize` 仍关闭弹层和卡片菜单。跨版本范围后续仍需随 DSH API 变化回归验证。
 - 运行时依赖 `@deepseek-ai/schemastery`（`^3.19.0`），由安装流程解析；本仓带预构建的浏览器产物，不需要构建步骤。本 fork 未修改依赖声明，也未提交 `node_modules/`。
-- 本地回归：在插件目录执行 `npm test`（即 `node --test test/index.test.mjs test/client.test.mjs`，无需新增依赖）。`index.test.mjs` 覆盖持久化、路由、容量与 Office/压缩包/可执行文件收录；`client.test.mjs` 覆盖紧凑默认设置、旧设置迁移、交付物判定、回复隐藏、主会话运行分组、`local.5` 的产物压平/去重/精简界面结构、`local.6` 的 rc4 `desktopFiles` 优先与回退、失败传播、菜单显隐与命名空间注入，以及 `local.7` 的弹层层级回归。
+- 本地回归：在插件目录执行 `npm test`（即 `node --test test/index.test.mjs test/client.test.mjs`，无需新增依赖）。`index.test.mjs` 覆盖持久化、路由、容量与 Office/压缩包/可执行文件收录；`client.test.mjs` 覆盖紧凑默认设置、旧设置迁移、交付物判定、回复隐藏、主会话运行分组、`local.5` 的产物压平/去重/精简界面结构、`local.6` 的 rc4 `desktopFiles` 优先与回退、失败传播、菜单显隐与命名空间注入、`local.7` 的弹层层级回归，以及 `local.8` 的 `workspaceLocation` 形状、旧形状回退与 `.` 键注入、`local.9` 的弹层滚动/高度钳制回归，以及 `local.10` 的弹层内滚动来源判定与守卫顺序回归。
 
 ## 卸载
 

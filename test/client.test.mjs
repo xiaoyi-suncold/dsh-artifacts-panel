@@ -315,7 +315,13 @@ test('local.6 keeps legacy workspace path hosts working as fallback', async () =
 
 test('local.6 context menu shows folder actions only when both capability and desktop probe succeed', () => {
   const t = (key) => key
-  assert.ok(plugin.inject.includes('remote.desktopFiles'))
+  // DSH 0.4's cordis still normalizes the `.` keys; DSH 0.3 only knows them.
+  for (const key of ['remote.session', 'remote.workspaceFiles', 'remote.desktopFiles']) {
+    assert.ok(plugin.inject.includes(key), `missing inject key ${key}`)
+  }
+  for (const colon of ['remote:session', 'remote:workspaceFiles', 'remote:desktopFiles']) {
+    assert.equal(plugin.inject.includes(colon), false, `colon-form key would hang DSH 0.3 cordis: ${colon}`)
+  }
   const options = {
     caps: { workspacePath: true, desktop: true, saveAs: true },
     absolutePath: true,
@@ -359,4 +365,173 @@ test('local.7 compact options popover stays above its transparent backdrop', () 
   assert.equal(panelZ, 36)
   assert.ok(panelZ > backdropZ, 'compact options panel must be clickable above the backdrop')
   assert.doesNotMatch(compactPanel[0], /z-index:9(?:\D|$)/)
+})
+
+test('local.8 reads workspace files through the 0.4 WorkspaceLocation shape', async () => {
+  const calls = []
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const remote = {
+    read(sessionId, location, options, signal) {
+      calls.push({ method: 'read', sessionId, location, options, hasSignal: signal !== undefined })
+      return Promise.resolve({ ok: true, value: { offset: 1, text: '{"v":1}', lines: 1, eof: true } })
+    },
+    readBytes(sessionId, location, options, signal) {
+      calls.push({ method: 'readBytes', sessionId, location, options, hasSignal: signal !== undefined })
+      return Promise.resolve({ ok: true, value: { offset: 0, data: new Uint8Array([1, 2, 3]), eof: true } })
+    },
+  }
+  const controller = new AbortController()
+  const text = await client.readWorkspaceText(remote, 'sess-1', 'C:/idx/index.json', { offset: 1 }, controller.signal)
+  assert.equal(text.text, '{"v":1}')
+  const bytes = await client.readWorkspaceBytes(remote, 'sess-1', 'C:\\out\\report.docx', {}, controller.signal)
+  assert.deepEqual(Array.from(bytes.data), [1, 2, 3])
+  assert.deepEqual(plain(calls), [
+    { method: 'read', sessionId: 'sess-1', location: { path: 'C:/idx/index.json' }, options: { offset: 1 }, hasSignal: true },
+    { method: 'readBytes', sessionId: 'sess-1', location: { path: 'C:\\out\\report.docx' }, options: {}, hasSignal: true },
+  ])
+  assert.deepEqual(plain(client.workspaceLocation('C:/a/b.md')), { path: 'C:/a/b.md' })
+})
+
+test('local.8 falls back to the legacy string shape only when the host rejects the location shape', async () => {
+  const calls = []
+  const rejectingHost = {
+    read(sessionId, location) {
+      calls.push({ method: 'read', arg: location })
+      if (typeof location !== 'string') {
+        const error = new Error('wire field "location" failed boundary validation')
+        error.code = 'gateway/input-invalid'
+        return Promise.reject(error)
+      }
+      return Promise.resolve({ ok: true, value: { offset: 1, text: 'legacy', lines: 1, eof: true } })
+    },
+    readBytes(sessionId, location) {
+      calls.push({ method: 'readBytes', arg: location })
+      if (typeof location !== 'string') {
+        return Promise.resolve({ ok: false, error: { code: 'gateway/input-invalid', message: 'wire field "location" failed boundary validation' } })
+      }
+      return Promise.resolve({ ok: true, value: { offset: 0, data: new Uint8Array([9]), eof: true } })
+    },
+  }
+  assert.equal((await client.readWorkspaceText(rejectingHost, 's', 'C:/idx/index.json', { offset: 1 })).text, 'legacy')
+  assert.deepEqual(Array.from((await client.readWorkspaceBytes(rejectingHost, 's', 'C:/out/a.bin', {})).data), [9])
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  assert.deepEqual(plain(calls), [
+    { method: 'read', arg: { path: 'C:/idx/index.json' } },
+    { method: 'read', arg: 'C:/idx/index.json' },
+    { method: 'readBytes', arg: { path: 'C:/out/a.bin' } },
+    { method: 'readBytes', arg: 'C:/out/a.bin' },
+  ])
+
+  const deniedCalls = []
+  const denyingHost = {
+    read(sessionId, location) {
+      deniedCalls.push(location)
+      return Promise.resolve({ ok: false, error: { code: 'workspace-file/denied', message: 'EACCES: permission denied' } })
+    },
+  }
+  await assert.rejects(client.readWorkspaceText(denyingHost, 's', 'C:/idx/index.json', { offset: 1 }), /EACCES/)
+  assert.equal(deniedCalls.length, 1, 'non-shape errors must not trigger a second attempt')
+  assert.equal(plain(deniedCalls[0]).path, 'C:/idx/index.json')
+  assert.equal(client.isWorkspaceShapeRejected(new Error('EACCES: permission denied')), false)
+  assert.equal(client.isWorkspaceShapeRejected({ code: 'gateway/arguments-invalid', message: 'bad args' }), true)
+})
+
+test('local.9 compact options panel scrolls inside the host pane height', () => {
+  assert.equal(typeof client.CSS, 'string')
+  const rules = client.CSS.split('\n').filter(Boolean)
+  const compactPanels = rules.filter((rule) => rule.startsWith('.ap-page.ap-page-simple .ap-moremenu-panel{'))
+  assert.equal(compactPanels.length, 1, 'compact options panel rule must be unique')
+  const rule = compactPanels[0]
+  assert.match(rule, /overflow-y:auto/)
+  assert.match(rule, /overflow-x:hidden/)
+  assert.doesNotMatch(rule, /overflow:auto/)
+  assert.match(rule, /overscroll-behavior:contain/)
+  assert.match(rule, /scrollbar-width:thin/)
+  assert.match(rule, /max-height:min\(38em, calc\(100dvh - 6\.5em\)\)/)
+  assert.match(rule, /100dvh/)
+  assert.doesNotMatch(rule, /max-height:min\(76vh,38em\)/)
+  const zIndexFor = (value) => {
+    const match = value.match(/z-index:(\d+)/)
+    return match ? Number(match[1]) : null
+  }
+  const backdrop = rules.find((value) => value.startsWith('.ap-menu-backdrop-card{'))
+  assert.ok(backdrop, 'backdrop rule should exist')
+  const backdropZ = zIndexFor(backdrop)
+  const panelZ = zIndexFor(rule)
+  assert.equal(backdropZ, 33)
+  assert.equal(panelZ, 36)
+  assert.ok(panelZ > backdropZ, 'options panel must stay above the transparent backdrop')
+})
+
+test('local.9 clampPanelMaxHeight caps the panel to the room below its top edge', () => {
+  assert.equal(typeof client.clampPanelMaxHeight, 'function')
+  // normal space: 800 - 200 - 12 = 588, below the 600 cap
+  assert.equal(client.clampPanelMaxHeight(200, 800, 600), 588)
+  // tight space below an ancestor bound: 500 - 380 - 12 = 108 -> floored by the 120px minimum
+  assert.equal(client.clampPanelMaxHeight(380, 500, 600), 120)
+  // tiny values never collapse the panel below the usable floor
+  assert.equal(client.clampPanelMaxHeight(0, 10, 600), 120)
+  assert.equal(client.clampPanelMaxHeight(-50, 40, 600), 120)
+  // cap wins when there is plenty of room
+  assert.equal(client.clampPanelMaxHeight(100, 2000, 600), 600)
+  // fractional pixels are floored to whole px
+  assert.equal(client.clampPanelMaxHeight(200.7, 800.9, 600), 588)
+  // custom gap is honored
+  assert.equal(client.clampPanelMaxHeight(200, 800, 600, 24), 576)
+  // missing cap falls back to available room
+  assert.equal(client.clampPanelMaxHeight(200, 800), 588)
+  // non-finite inputs still leave a usable panel
+  assert.equal(client.clampPanelMaxHeight(NaN, 800, 600), 120)
+})
+
+test('local.9 compact panel inline max-height is measured and cleared when closed', () => {
+  assert.match(SOURCE, /morePanelRef = React\.useRef\(null\)/)
+  assert.match(SOURCE, /ref: morePanelRef/)
+  assert.match(SOURCE, /React\.useLayoutEffect\(/)
+  assert.match(SOURCE, /addEventListener\('resize', applyClamp\)/)
+  assert.match(SOURCE, /removeEventListener\('resize', applyClamp\)/)
+  assert.match(SOURCE, /\[moreOpen\]\)/)
+})
+
+test('local.10 isScrollInsidePanel recognises the panel itself and its descendants only', () => {
+  assert.equal(typeof client.isScrollInsidePanel, 'function')
+  const child = { tag: 'child' }
+  const grandChild = { tag: 'grandchild' }
+  const outside = { tag: 'outside' }
+  const panel = {
+    contains(node) {
+      return node === child || node === grandChild
+    },
+  }
+  assert.equal(client.isScrollInsidePanel(panel, panel), true, 'the scrolling panel itself counts as inside')
+  assert.equal(client.isScrollInsidePanel(child, panel), true, 'a direct child of the panel counts as inside')
+  assert.equal(client.isScrollInsidePanel(grandChild, panel), true, 'a deeper descendant counts as inside')
+  assert.equal(client.isScrollInsidePanel(outside, panel), false, 'an unrelated target is outside the panel')
+  assert.equal(client.isScrollInsidePanel(null, panel), false, 'a missing target is never inside')
+  assert.equal(client.isScrollInsidePanel(undefined, panel), false, 'an undefined target is never inside')
+  assert.equal(client.isScrollInsidePanel(child, null), false, 'a missing panel is never inside')
+  assert.equal(client.isScrollInsidePanel(child, {}), false, 'a panel without contains cannot claim the target')
+  const throwing = { contains() { throw new Error('detached') } }
+  assert.equal(client.isScrollInsidePanel(child, throwing), false, 'a throwing contains is treated as outside')
+  const textNode = { nodeType: 3 }
+  const plainPanel = { contains(node) { return node === textNode } }
+  assert.equal(client.isScrollInsidePanel(textNode, plainPanel), true, 'a text node inside the panel counts as inside')
+})
+
+test('local.10 viewport scroll handler keeps the more popover open when the scroll comes from inside it', () => {
+  assert.match(SOURCE, /function isScrollInsidePanel\(target, panel\) \{/)
+  assert.match(SOURCE, /function onViewportChange\(event\) \{/)
+  assert.match(SOURCE, /const insideMorePanel = isScrollInsidePanel\(event && event\.target, morePanelRef\.current\)/)
+  assert.match(SOURCE, /if \(insideMorePanel\) return/)
+  const handler = SOURCE.slice(SOURCE.indexOf('function onViewportChange(event) {'))
+  const body = handler.slice(0, handler.indexOf('\n        }'))
+  const guardAt = body.indexOf('if (insideMorePanel) return')
+  const closeAt = body.indexOf('setMoreOpen(false)')
+  assert.ok(guardAt !== -1 && closeAt !== -1, 'handler must guard the popover scroll before closing it')
+  assert.ok(guardAt < closeAt, 'the inside-panel guard must run before setMoreOpen(false)')
+  assert.ok(body.indexOf('setCardMenu(null)') > guardAt, 'scrolls inside the popover must not close the card menu either')
+  assert.match(SOURCE, /window\.addEventListener\('scroll', onViewportChange, true\)/)
+  assert.match(SOURCE, /window\.addEventListener\('resize', onViewportChange\)/)
+  assert.match(SOURCE, /removeEventListener\('scroll', onViewportChange, true\)/)
+  assert.match(SOURCE, /isScrollInsidePanel: isScrollInsidePanel,/)
 })
