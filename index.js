@@ -134,7 +134,12 @@ function extensionOf(value) {
   return at === -1 ? '' : name.slice(at + 1)
 }
 
-const DOC_EXTENSIONS = new Set(['md', 'markdown', 'mdx', 'txt', 'json', 'jsonl', 'yaml', 'yml', 'csv', 'tsv', 'toml', 'ini', 'xml', 'html', 'htm', 'rst', 'tex', 'text'])
+// local.12: docx (Word OOXML) joins the doc kind so the persisted index shards
+// agree with the browser-side DOC_EXT (local.11); requires an index rebuild for
+// rows that were written before this change.
+// local.13: pdf and legacy office documents (doc/rtf/odt/wps) join the doc kind
+// too; xls/xlsx/ppt/pptx/odp/ods stay in the generic file bucket on purpose.
+const DOC_EXTENSIONS = new Set(['md', 'markdown', 'mdx', 'txt', 'json', 'jsonl', 'yaml', 'yml', 'csv', 'tsv', 'toml', 'ini', 'xml', 'html', 'htm', 'rst', 'tex', 'text', 'docx', 'pdf', 'doc', 'rtf', 'odt', 'wps'])
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'ico', 'heic'])
 
 function kindOf(path) {

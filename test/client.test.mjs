@@ -535,3 +535,86 @@ test('local.10 viewport scroll handler keeps the more popover open when the scro
   assert.match(SOURCE, /removeEventListener\('scroll', onViewportChange, true\)/)
   assert.match(SOURCE, /isScrollInsidePanel: isScrollInsidePanel,/)
 })
+
+test('local.11 docx files classify as doc, survive the doc filter and fold as presented deliverables', () => {
+  assert.equal(client.fileKind('C:/out/report.docx'), 'doc')
+  assert.equal(client.fileKind('C:/out/REPORT.DOCX'), 'doc')
+  assert.equal(client.fileKind('C:\\out\\report.docx'), 'doc')
+  assert.equal(client.fileKind('C:/out/table.xlsx'), 'file', 'other Office formats keep their existing kind')
+  assert.equal(client.fileKind('C:/out/spec.pdf'), 'doc')
+  assert.equal(client.fileKind('C:/out/shot.png'), 'image')
+  assert.equal(client.fileKind('C:/work/notes.md'), 'doc')
+  assert.equal(client.fileKind('C:/work/noext'), 'file')
+
+  const folded = client.foldSession([
+    { seq: 1, type: 'turn/start', time: 1000, data: { turn: 1 } },
+    { seq: 2, type: 'deliverables/presented', time: 1001, data: { turn: 1, files: [{ path: 'C:/out/report.docx', description: '评审报告' }] } },
+    { seq: 3, type: 'tool/call', time: 1002, data: { turn: 1, callId: 'c1', name: 'write', arguments: JSON.stringify({ file_path: 'C:/work/table.xlsx' }) } },
+    { seq: 4, type: 'tool/result', time: 1003, data: { turn: 1, message: { source: { callId: 'c1' } } } },
+  ], 'C:/work')
+  assert.equal(folded.turns.length, 1)
+  const byName = new Map(folded.turns[0].files.map((file) => [file.name, file]))
+  const docx = byName.get('report.docx')
+  assert.equal(docx.kind, 'doc')
+  assert.equal(docx.source, 'presented')
+  assert.equal(docx.description, '评审报告')
+  assert.equal(client.isDeliverableFile(docx), true)
+  assert.equal(byName.get('table.xlsx').kind, 'file', 'xlsx keeps the generic file kind')
+
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const quiet = { settingsVersion: 3, showReplies: false, showDocs: true, showImages: true, showFiles: true, hideTurnsWithoutArtifacts: false, hideShortReplies: false }
+  const docView = client.selectVisibleTurns(folded.turns, { settings: quiet, filter: 'doc' })
+  assert.deepEqual(plain(docView.flatMap((turn) => turn.files.map((file) => file.name))), ['report.docx'])
+  const deliverableView = client.selectVisibleTurns(folded.turns, { settings: quiet, filter: 'deliverables' })
+  assert.deepEqual(plain(deliverableView.flatMap((turn) => turn.files.map((file) => file.name))).sort(), ['report.docx', 'table.xlsx'])
+  const docsHidden = client.selectVisibleTurns(folded.turns, { settings: Object.assign({}, quiet, { showDocs: false }), filter: 'deliverables' })
+  assert.deepEqual(plain(docsHidden.flatMap((turn) => turn.files.map((file) => file.name))), ['table.xlsx'], 'hiding docs removes docx too')
+})
+
+test('local.13 pdf and legacy office documents classify as doc on the client side', () => {
+  for (const path of [
+    'C:/out/spec.pdf',
+    'C:/out/SPEC.PDF',
+    'C:\\out\\report.Pdf',
+    'C:/out/legacy.doc',
+    'C:/out/note.rtf',
+    'C:/out/text.odt',
+    'C:/out/wps.wps',
+    'C:/out/report.docx',
+  ]) assert.equal(client.fileKind(path), 'doc', path)
+
+  for (const path of [
+    'C:/out/table.xlsx',
+    'C:/out/legacy.xls',
+    'C:/out/slides.pptx',
+    'C:/out/legacy.ppt',
+    'C:/out/sheet.ods',
+    'C:/out/deck.odp',
+    'C:/work/noext',
+  ]) assert.equal(client.fileKind(path), 'file', path)
+  assert.equal(client.fileKind('C:/out/shot.png'), 'image')
+
+  const folded = client.foldSession([
+    { seq: 1, type: 'turn/start', time: 1000, data: { turn: 1 } },
+    { seq: 2, type: 'deliverables/presented', time: 1001, data: { turn: 1, files: [
+      { path: 'C:/out/spec.pdf', description: '评审报告' },
+      { path: 'C:/out/legacy.doc' },
+    ] } },
+    { seq: 3, type: 'tool/call', time: 1002, data: { turn: 1, callId: 'c1', name: 'write', arguments: JSON.stringify({ file_path: 'C:/work/table.xlsx' }) } },
+    { seq: 4, type: 'tool/result', time: 1003, data: { turn: 1, message: { source: { callId: 'c1' } } } },
+  ], 'C:/work')
+  const byName = new Map(folded.turns[0].files.map((file) => [file.name, file]))
+  assert.equal(byName.get('spec.pdf').kind, 'doc')
+  assert.equal(byName.get('spec.pdf').source, 'presented')
+  assert.equal(byName.get('spec.pdf').description, '评审报告')
+  assert.equal(byName.get('legacy.doc').kind, 'doc')
+  assert.equal(byName.get('table.xlsx').kind, 'file')
+  assert.equal(client.isDeliverableFile(byName.get('spec.pdf')), true)
+
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const quiet = { settingsVersion: 3, showReplies: false, showDocs: true, showImages: true, showFiles: true, hideTurnsWithoutArtifacts: false, hideShortReplies: false }
+  const docView = client.selectVisibleTurns(folded.turns, { settings: quiet, filter: 'doc' })
+  assert.deepEqual(plain(docView.flatMap((turn) => turn.files.map((file) => file.name))).sort(), ['legacy.doc', 'spec.pdf'])
+  const fileView = client.selectVisibleTurns(folded.turns, { settings: quiet, filter: 'file' })
+  assert.deepEqual(plain(fileView.flatMap((turn) => turn.files.map((file) => file.name))), ['table.xlsx'])
+})

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1-local.13 — 2027-01-02
+
+- **PDF 与旧版办公文档归入文档类**：Host 侧 `index.js` 的 `DOC_EXTENSIONS` 与浏览器侧 `client.js` 的 `DOC_EXT` 同步加入 `pdf`、`doc`、`rtf`、`odt`、`wps`，`kindOf()` / `fileKind()` 对这些扩展名（大小写、正反斜杠路径均按小写扩展名判断）返回 `doc`。`xls`/`xlsx`/`ppt`/`pptx`/`ods`/`odp` 有意保持 `file` 不变；`DELIVERABLE_EXT` 原本已含这些扩展名，交付物判定不变。
+- **历史索引需重建一次**：已写入分片且 `row[3]` 为 `file` 的 PDF/旧版文档行不会因代码更新自动改写（`indexOneSession` 对事件数未变的会话直接跳过）；重启 DSH 让 Host 加载新 `index.js` 后，在面板设置页点「重建索引 → 立即重建」（`POST /artifacts-panel/rebuild`，返回 202 后异步全量重扫，只重建引用，不触碰产物文件），历史分片里的 PDF 行才会以 `kind:"doc"` 重写。
+- **不改事件模型**：索引仍只收录 `deliverables/presented` 事件与 `write`/`edit` 类工具产出的文件；由 `pwsh` 跑脚本生成、会话里从未调用 `present` 的 PDF 不会进索引，重建也不会凭空出现。
+- **回归测试**：`test/client.test.mjs` 新增 local.13 用例（`pdf`/`PDF`/反斜杠路径、`doc`/`rtf`/`odt`/`wps` 判 `doc`；`xlsx`/`xls`/`pptx`/`ppt`/`ods`/`odp` 仍为 `file`；`png` 仍为 `image`；`foldSession` 后按 `doc`/`file` 过滤）；`test/index.test.mjs` 新增 local.13 用例（`presented` 折叠 → `doc`/`file`/`image` 与分片校验），原有 local.11/local.12 与「presented Office documents…」用例的 PDF 期望同步更新。
+- **版本**：`package.json` 升至 `0.2.1-local.13`。未改索引格式、路由、依赖、`node_modules`、profile 配置；未重装、未提交或推送。
+
+## 0.2.1-local.12 — 2027-01-01
+
+- **Host 侧 `docx` 归入文档类**：`index.js` 的 `DOC_EXTENSIONS` 加入 `docx`，`kindOf()` 对 `.docx`（大小写、正反斜杠路径均按扩展名小写判断）返回 `doc`。与 `local.11` 的浏览器侧 `DOC_EXT` 对齐，写入索引分片的 `row[3]` 因此为 `doc`，侧栏「文档」筛选和「交付物」计数不再把 Word 报告算成泛化「文件」。
+- **历史索引需重建一次**：已写入分片的 `kind:"file"` 不会因代码更新自动改写；`indexOneSession` 对事件数未变的会话直接跳过。升级后需重启 DSH 让 Host 加载新 `index.js`，再在面板设置页点「重建索引 → 立即重建」（`POST /artifacts-panel/rebuild`，返回 202 后异步全量重扫，只重建引用，不触碰产物文件）。
+- **不改变的事件模型**：索引仍只收录 `deliverables/presented` 事件与 `write`/`edit` 类工具产出的文件；由 `pwsh` 跑脚本生成、会话里从未调用 `present` 的 docx 不会进索引，重建也不会凭空出现——需在对应会话里补一次 `present` 交付。
+- **回归测试**：`test/index.test.mjs` 新增 local.12 用例（`presented` 折叠 docx → `doc`、大写/反斜杠路径、`xlsx` 仍为 `file`、`png` 仍为 `image`、新 kind 通过 `validateSessionDocument` 分片校验）；原有「presented Office documents…」用例的期望同步更新。
+- **版本**：`package.json` 升至 `0.2.1-local.12`。未改 `client.js`、索引格式、路由、依赖、`node_modules`、profile 配置；未重装、未提交或推送。
+
+## 0.2.1-local.11 — 2027-01-01
+
+- **把 `docx` 归入文档类**：浏览器侧 `client.js` 的 `DOC_EXT` 加入 `docx`，`fileKind()` 对 `.docx` 返回 `doc`，Word 报告在侧栏「内容类型」里归到「文档」而不是泛化的「文件」；`DELIVERABLE_EXT` 原本已含 `docx`，交付物判定不变。
+- **导出 `fileKind` 到 `__testing`**，供 `test/client.test.mjs` 做归类回归；`test/client.test.mjs` 新增 local.11 测试，覆盖大小写/反斜杠路径、`xlsx`/`pdf` 保持 `file`、`png` 仍为 `image`，以及 `foldSession` 折叠 `presented` docx 后按 `doc` 过滤、隐藏文档时一并移除。
+- **未改**：`index.js`（Host 侧 `DOC_EXTENSIONS` 仍不含 `docx`）、索引格式、路由、依赖、`node_modules`、profile 配置；未重装、未重启、未提交或推送。已有索引分片里已写入的 docx 行仍是 `kind:"file"`，要归到「文档」需后续同步 Host 侧 `DOC_EXTENSIONS` 并重建索引。
+
 ## 0.2.1-local.10 — 2026-12-30
 
 - **修复紧凑侧栏「更多」弹层滚轮第一下就把弹层关掉**：`local.9` 让弹层自身可以 `overflow-y:auto`，但面板里还有一个捕获阶段的 `window.addEventListener('scroll', onViewportChange, true)`，本意是卡片右键菜单随视口滚动关闭；弹层内部滚动也会触发它，第一下滚轮就 `setMoreOpen(false)`，看起来像「滑动不了」。现在 `onViewportChange(event)` 先判断事件目标是否在 `morePanelRef.current` 内，在内则直接返回，不关弹层也不关卡片菜单；弹层外的滚动与 `resize` 仍照旧关闭两层。

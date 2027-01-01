@@ -19,6 +19,7 @@ import {
   resolveDefaultIndexDir,
   resolveIndexDir,
   validateIndexDocument,
+  validateSessionDocument,
 } from '../index.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -897,6 +898,7 @@ test('presented Office documents, archives and executables are indexed as delive
     { path: 'C:\\fixture\\deliverables\\bundle.zip', size: 404 },
     { path: 'C:/fixture/deliverables/tool.exe', size: 505 },
     { path: 'C:/fixture/deliverables/notes.md', size: 606 },
+    { path: 'C:/fixture/deliverables/spec.pdf', size: 707 },
   ]
   const state = foldArtifactState(createEmptyState('C:/fixture'), {
     type: 'deliverables/presented',
@@ -905,11 +907,78 @@ test('presented Office documents, archives and executables are indexed as delive
   })
   assert.equal(state.rows.length, files.length)
   assert.equal(state.updatedAt, 1700000000000)
+  const docNames = new Set(['report.docx', 'notes.md', 'spec.pdf'])
   for (const row of state.rows) {
     assert.equal(row.turn, 2)
     assert.equal(row.source, 'presented')
-    assert.equal(row.kind, row.path.endsWith('.md') ? 'doc' : 'file')
+    assert.equal(row.kind, docNames.has(path.basename(row.path)) ? 'doc' : 'file')
     assert.ok(files.some((file) => row.path.endsWith(path.basename(file.path)) && row.size === file.size))
   }
   assert.equal(new Set(state.rows.map((row) => path.basename(row.path))).size, files.length)
+})
+
+test('local.12 docx folds as kind=doc in the Host index (case and backslash paths included)', () => {
+  const files = [
+    { path: 'C:/out/report.docx', size: 101 },
+    { path: 'C:\\out\\UPPER.DOCX', size: 202 },
+    { path: 'C:/out/table.xlsx', size: 303 },
+    { path: 'C:/out/notes.txt', size: 404 },
+    { path: 'C:/out/shot.png', size: 505 },
+  ]
+  const state = foldArtifactState(createEmptyState('C:/out'), {
+    type: 'deliverables/presented',
+    time: 1700000000000,
+    data: { turn: 1, files },
+  })
+  const byName = new Map(state.rows.map((row) => [path.basename(row.path).toLowerCase(), row]))
+  assert.equal(byName.get('report.docx').kind, 'doc')
+  assert.equal(byName.get('report.docx').source, 'presented')
+  assert.equal(byName.get('upper.docx').kind, 'doc')
+  assert.equal(byName.get('table.xlsx').kind, 'file')
+  assert.equal(byName.get('notes.txt').kind, 'doc')
+  assert.equal(byName.get('shot.png').kind, 'image')
+  // Rows written with the new kind must pass shard validation.
+  const shard = {
+    v: 1,
+    sid: 'sess-docx',
+    rows: state.rows.map((row) => [row.path, row.turn, row.source, row.kind]),
+  }
+  assert.equal(validateSessionDocument(shard, 'sess-docx'), shard)
+})
+
+test('local.13 pdf and legacy office documents fold as kind=doc in the Host index', () => {
+  const files = [
+    { path: 'C:/out/spec.pdf', size: 101 },
+    { path: 'C:\\out\\UPPER.PDF', size: 202 },
+    { path: 'C:/out/legacy.doc', size: 303 },
+    { path: 'C:/out/note.rtf', size: 404 },
+    { path: 'C:/out/text.odt', size: 505 },
+    { path: 'C:/out/wps.wps', size: 606 },
+    { path: 'C:/out/table.xlsx', size: 707 },
+    { path: 'C:/out/legacy.xls', size: 808 },
+    { path: 'C:/out/slides.pptx', size: 909 },
+    { path: 'C:/out/legacy.ppt', size: 1010 },
+    { path: 'C:/out/shot.png', size: 1111 },
+  ]
+  const state = foldArtifactState(createEmptyState('C:/out'), {
+    type: 'deliverables/presented',
+    time: 1700000000000,
+    data: { turn: 1, files },
+  })
+  const byName = new Map(state.rows.map((row) => [path.basename(row.path).toLowerCase(), row]))
+  for (const name of ['spec.pdf', 'upper.pdf', 'legacy.doc', 'note.rtf', 'text.odt', 'wps.wps']) {
+    assert.equal(byName.get(name).kind, 'doc', name)
+    assert.equal(byName.get(name).source, 'presented', name)
+  }
+  for (const name of ['table.xlsx', 'legacy.xls', 'slides.pptx', 'legacy.ppt']) {
+    assert.equal(byName.get(name).kind, 'file', name)
+  }
+  assert.equal(byName.get('shot.png').kind, 'image')
+  // Rows written with the new kind must pass shard validation.
+  const shard = {
+    v: 1,
+    sid: 'sess-pdf',
+    rows: state.rows.map((row) => [row.path, row.turn, row.source, row.kind]),
+  }
+  assert.equal(validateSessionDocument(shard, 'sess-pdf'), shard)
 })

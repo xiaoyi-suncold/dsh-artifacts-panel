@@ -854,7 +854,11 @@ window.__ModuleLoader__.load({
       return MEDIA_TYPES[name.slice(at + 1)] || ''
     }
 
-    const DOC_EXT = new Set(['md', 'markdown', 'mdx', 'txt', 'json', 'jsonl', 'yaml', 'yml', 'csv', 'tsv', 'toml', 'ini', 'xml', 'html', 'htm', 'rst', 'tex', 'text'])
+    // local.11: docx (Word OOXML) joins the doc kind so a presented/generated
+    // Word report lands under 文档 instead of the generic 文件 bucket.
+    // local.13: pdf and legacy office documents (doc/rtf/odt/wps) join as well;
+    // xls/xlsx/ppt/pptx/odp/ods intentionally keep the generic file bucket.
+    const DOC_EXT = new Set(['md', 'markdown', 'mdx', 'txt', 'json', 'jsonl', 'yaml', 'yml', 'csv', 'tsv', 'toml', 'ini', 'xml', 'html', 'htm', 'rst', 'tex', 'text', 'docx', 'pdf', 'doc', 'rtf', 'odt', 'wps'])
     const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'ico', 'heic'])
 
     function fileKind(path) {
@@ -6782,6 +6786,7 @@ window.__ModuleLoader__.load({
           THEME_MODES: THEME_MODES,
           resolveDimension: resolveDimension,
           isDeliverableFile: isDeliverableFile,
+          fileKind: fileKind,
           DELIVERABLE_EXT: DELIVERABLE_EXT,
           buildAllSessionTree: buildAllSessionTree,
           normalizeIndexPayload: normalizeIndexPayload,
